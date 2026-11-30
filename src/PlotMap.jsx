@@ -362,7 +362,9 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
         </svg>
       </div>
       {hasDims && <button className="btn-dims fl" type="button" aria-pressed={!dimsHidden} onClick={toggleDims}>{dimsHidden ? 'Show dimensions' : 'Hide dimensions'}</button>}
-      {onOpen3D && <button className="btn-3d fl" type="button" onClick={onOpen3D} aria-label="View this layout in 3D">3D</button>}
+      {onOpen3D && <button className="btn-3d fl" type="button" onClick={onOpen3D} aria-label="View this layout in 3D">
+        <svg className="btn-3d-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d="M12 2.5l8.5 4.75v9.5L12 21.5l-8.5-4.75v-9.5z" /><path d="M12 21.5V12M20.5 7.25L12 12 3.5 7.25" /></svg>
+        <span className="btn-3d-txt">3D</span></button>}
       <div className="zoom fl">
         <button id="zi" aria-label="Zoom in" onClick={() => center(1.5)}>+</button>
         <button id="zo" aria-label="Zoom out" onClick={() => center(1 / 1.5)}>&minus;</button>

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PlotMap from './PlotMap.jsx';
 import AdminPanel from './AdminPanel.jsx';
+import { lazy, Suspense } from 'react';
+const View3D = lazy(() => import('./View3D.jsx'));
 import { EnquiryModal, UnitModal, PlotStatusModal } from './Modals.jsx';
 import { P as V_P, G as V_G, LB as V_LB, DM as V_DM } from './data.js';
 import { P as S_P, G as S_G, LB as S_LB, DM as S_DM, bounds as S_BOUNDS, plotAreaLabels as S_PLOT_AREA_LABELS, roadLabels as S_ROAD_LABELS, dimensionLabels as S_DIMENSION_LABELS } from './saraswathiGeometry.js';
@@ -18,7 +20,7 @@ const GEOMETRIES = {
   shanmuga_avenue: { key: 'shanmuga_avenue', compact: true, projectId: 2, P: SH_P, G: SH_G, LB: SH_LB, DM: SH_DM, bounds: SH_BOUNDS, plotAreaLabels: SH_PLOT_AREA_LABELS, roadLabels: SH_ROAD_LABELS, dimensionLabels: SH_DIMENSION_LABELS, projectName: 'Shanmuga Avenue', layoutName: 'Arasanur layout' },
   meenakshi_garden_phase1: { key: 'meenakshi_garden_phase1', compact: true, projectId: 4, P: M1_P, G: M1_G, LB: M1_LB, DM: M1_DM, bounds: M1_BOUNDS, plotAreaLabels: M1_PLOT_AREA_LABELS, roadLabels: M1_ROAD_LABELS, dimensionLabels: M1_DIMENSION_LABELS, projectName: 'Sri Meenakshi Garden - Phase 1', layoutName: 'Poonchuthi layout' },
   meenakshi_garden_phase2: { key: 'meenakshi_garden_phase2', compact: true, projectId: 5, P: M2_P, G: M2_G, LB: M2_LB, DM: M2_DM, bounds: M2_BOUNDS, plotAreaLabels: M2_PLOT_AREA_LABELS, roadLabels: M2_ROAD_LABELS, dimensionLabels: M2_DIMENSION_LABELS, projectName: 'Sri Meenakshi Garden - Phase 2', layoutName: 'Poonchuthi layout' },
-  grace_city: { key: 'grace_city', compact: true, projectId: 6, P: GC_P, G: GC_G, LB: GC_LB, DM: GC_DM, bounds: GC_BOUNDS, plotAreaLabels: GC_PLOT_AREA_LABELS, roadLabels: GC_ROAD_LABELS, dimensionLabels: GC_DIMENSION_LABELS, plotLabels: GC_PLOT_LABELS, cars: GC_CARS, mapClass: 'grace-map', showTrees: true, projectName: 'Grace City', layoutName: 'Chennampatti layout' },
+  grace_city: { key: 'grace_city', compact: true, projectId: 6, P: GC_P, G: GC_G, LB: GC_LB, DM: GC_DM, bounds: GC_BOUNDS, plotAreaLabels: GC_PLOT_AREA_LABELS, roadLabels: GC_ROAD_LABELS, dimensionLabels: GC_DIMENSION_LABELS, plotLabels: GC_PLOT_LABELS, cars: GC_CARS, mapClass: 'grace-map', showTrees: true, show3D: true, projectName: 'Grace City', layoutName: 'Chennampatti layout' },
 };
 
 function PlotMapApp({ geometry, backToProject = null }) {
@@ -58,6 +60,7 @@ function PlotMapApp({ geometry, backToProject = null }) {
   const [employeeToken, setEmployeeToken] = useState(() => window.sessionStorage.getItem('maep_employee_token') || '');
   const [adminAuthenticated, setAdminAuthenticated] = useState(false);
   const [addMode, setAddMode] = useState(false);
+  const [show3D, setShow3D] = useState(false);
   const mapRef = useRef(null);
   const ax = useMemo(() => makeApi(ad, geometry), [ad, geometry]);
   const admin = panel === 'tools';
@@ -323,7 +326,8 @@ function PlotMapApp({ geometry, backToProject = null }) {
     <>
       <PlotMap ref={mapRef} backToProject={backToProject} geometry={geometry} projectName={geometry.projectName} layoutName={geometry.layoutName} ax={ax} status={status} details={plotDetails} filt={filt} setFilt={setFilt} sel={sel} selD={selD} setSel={setSel}
         onTap={onTap} admin={admin} addMode={addMode} adminEnquiries={adminEnquiries} cv={cv} setCv={setCv} setAd={setAdH}
-        history={{ undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0 }}>
+        history={{ undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0 }}
+        onOpen3D={geometry.show3D ? () => setShow3D(true) : undefined}>
         {syncNote ? <div className="sync-note" role="alert">{syncNote}</div> : savedAt ? <div className="sync-note ok" role="status">✓ Saved — everyone can see this change</div> : null}
         {!userMode && !checkingUserSession && <AdminPanel employeeSession={Boolean(employeeToken)} employeeToken={employeeToken} geometry={geometry} panel={panel} setPanel={setPanel} ax={ax} setAd={setAdH} sel={sel} selD={selD} status={status} setStatus={setStatus} initialAdminPin={adminPin} cv={cv}
           addMode={addMode} setAddMode={setAddMode} clearSel={clearSel} onAdminAuth={handleAdminAuth} onAdminExit={() => { setAdminEnquiries([]); setCv(null); }} />}
@@ -337,6 +341,7 @@ function PlotMapApp({ geometry, backToProject = null }) {
           onViewMap={() => { const id = unit; setUnit(null); setSel(id); mapRef.current.focusOn(id); }} />
       )}
       {form && unit != null && <EnquiryModal id={unit} ax={ax} onClose={() => setForm(false)} />}
+      {show3D && <Suspense fallback={null}><View3D geometry={geometry} ax={ax} status={status} onClose={() => setShow3D(false)} onDetails={id => { setShow3D(false); onTap({ id }); }} /></Suspense>}
     </>
   );
 }

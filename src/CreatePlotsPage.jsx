@@ -53,7 +53,7 @@ export default function CreatePlotsPage({ editingProject = null, authHeaders = {
     }
     setForm(value => ({ ...value, contextFiles: [...value.contextFiles, ...accepted] }));
   };
-  async function waitForAnalysis(jobId, attempts = 180) {
+  async function waitForAnalysis(jobId, attempts = 390) {
     for (let attempt = 0; attempt < attempts; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 2000));
       const response = await fetch("/api/create-project?action=analysis-status&job_id=" + encodeURIComponent(jobId), {

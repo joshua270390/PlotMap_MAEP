@@ -69,7 +69,7 @@ Notes:
 
 ## Dimension Excel upload (Admin Studio)
 
-Admin Edit → **Dimension → Upload dimension Excel** (`.xlsx`, `.xls` or `.csv`). The sheet needs a plot-number column and **North, South, East, West** columns (header row can be anywhere near the top). Each value is placed just inside that side of the plot: North/South horizontal, East/West vertical. Uploading replaces every dimension label on that map and is saved like any other Admin edit (shared map edits, Undo works). **Download blank template** gives a CSV with every plot number of the current map. Plot numbers not on the map are listed after the upload.
+Admin Edit → **Dimension → Upload dimension Excel** (`.xlsx`, `.xls` or `.csv`). The sheet needs a plot-number column and **North, South, East, West** columns (header row can be anywhere near the top). Each value is placed just inside that side of the plot: North/South horizontal, East/West vertical. Only the plots in the sheet change: their old labels are replaced, every other dimension stays. Saved like any other Admin edit (shared map edits, Undo works). **Restore plan dimensions** brings back plan labels removed earlier, on plots that have no uploaded values. **Download blank template** gives a CSV with every plot number of the current map. Plot numbers not on the map are listed after the upload.
 
 ## 3D view
 

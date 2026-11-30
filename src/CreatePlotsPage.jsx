@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { styleCreatedGeometry } from "./createdGeometryStyle.js";
 
 const blank = { name: "", description: "", location: "", route: "", file: null, contextFiles: [], prompt: "", geometry: null, notes: "", plots: [] };
 const routeFromName = name => "/" + String(name || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 55);
@@ -14,7 +15,7 @@ const labelSize = (points, label) => {
 
 function GeometryPreview({ geometry }) {
   if (!geometry?.P?.length) return null;
-  const { P, G = {} } = geometry;
+  const { P, G = {} } = styleCreatedGeometry(geometry);   // same tidied outlines as the live map
   return <div className="create-map-preview">
     <svg viewBox={`0 0 ${geometry.canvasWidth || 2000} ${geometry.canvasHeight || 2000}`} role="img" aria-label="AI extracted draft plot map">
       <rect width={geometry.canvasWidth || 2000} height={geometry.canvasHeight || 2000} fill="#f0f2ed" />

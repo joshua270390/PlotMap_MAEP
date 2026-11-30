@@ -1160,3 +1160,22 @@ svg.dims-off text.dm,svg.dims-off .saraswathi-dimension,svg.dims-off .dimension-
 .v3d-tag.s-a{color:#6ee787}.v3d-tag.s-r{color:#f8a14e}.v3d-tag.s-b{color:#f2c14e}.v3d-tag.s-s{color:#f07a85}
 .v3d-pri{margin-top:12px;width:100%;min-height:42px;border-radius:10px;border:0;background:linear-gradient(90deg,#14b8a6,#0ea5e9);color:#fff;font-weight:700;cursor:pointer}
 @media (max-width:640px){.v3d-seg button{padding:0 9px;font-size:12px}.v3d-head .v3d-hint{display:none}.v3d-card{top:auto;bottom:150px}}
+
+/* Created projects (Create Plots): same compact look as Grace City, with text,
+   strokes and dashes scaled to the layout's plot size (--mk set on the svg). */
+svg.saraswathi-map.grace-map.created-map text.n,
+svg.saraswathi-map.grace-map.created-map text.n.a,
+svg.saraswathi-map.grace-map.created-map text.n.r,
+svg.saraswathi-map.grace-map.created-map text.n.b,
+svg.saraswathi-map.grace-map.created-map text.n.s,
+svg.saraswathi-map.grace-map.created-map text.n.pm { font-size: calc(26px * var(--mk, 1)); stroke-width: calc(5px * var(--mk, 1)); }
+svg.saraswathi-map.grace-map.created-map text.dm,
+svg.saraswathi-map.grace-map.created-map[data-z] text.dm { font-size: calc(18px * var(--mk, 1)); stroke-width: calc(4px * var(--mk, 1)); }
+svg.saraswathi-map.grace-map.created-map.adm text.dm,
+svg.saraswathi-map.grace-map.created-map.adm[data-z] text.dm { font-size: calc(18px * var(--mk, 1)); stroke-width: calc(6px * var(--mk, 1)); }
+svg.saraswathi-map.grace-map.created-map text.saraswathi-dimension { font-size: calc(15px * var(--mk, 1)) !important; stroke-width: calc(6px * var(--mk, 1)); }
+svg.saraswathi-map.grace-map.created-map .road-label { font-size: calc(20px * var(--mk, 1)); stroke-width: calc(12px * var(--mk, 1)); }
+svg.saraswathi-map.grace-map.created-map path.p { stroke-width: calc(2.5px * var(--mk, 1)); }
+svg.saraswathi-map.grace-map.created-map path.p:hover { stroke-width: calc(5px * var(--mk, 1)); }
+svg.saraswathi-map.grace-map.created-map path.p.sel { stroke-width: calc(8px * var(--mk, 1)); }
+svg.saraswathi-map.grace-map.created-map .dash { stroke-width: calc(3.5px * var(--mk, 1)); stroke-dasharray: calc(22px * var(--mk, 1)) calc(22px * var(--mk, 1)); }

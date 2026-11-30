@@ -122,8 +122,12 @@ export function styleCreatedGeometry(geo) {
   const all = plots.flat().concat(roads.flat(), parks.flat(), trees.map(t => [t[0], t[1]]));
   const xs = all.map(p => p[0]), ys = all.map(p => p[1]), pad = W * 0.03;
   const bounds = all.length ? { x: num(Math.min(...xs) - pad), y: num(Math.min(...ys) - pad), width: num(Math.max(...xs) - Math.min(...xs) + pad * 2), height: num(Math.max(...ys) - Math.min(...ys) + pad * 2) } : geo.bounds;
+  // Text, strokes and dashes are sized in map units for Grace City (median plot ~129 units across).
+  // Scale them to this layout's plot size so numbers and dimensions stay as compact as Grace City.
+  const shorts = plots.map(pts => { const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]); return Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)); }).sort((a, b) => a - b);
+  const textScale = shorts.length ? Math.max(0.25, Math.min(1.6, shorts[shorts.length >> 1] / 129)) : 1;
   return {
-    ...geo, styled: true, P, bounds,
+    ...geo, styled: true, P, bounds, textScale,
     G: { ...G, base: G.base || [], park: G.park || [], misc: G.misc || [], dash: (G.dash && G.dash.length) ? G.dash : lanes.map(l => 'M' + l.line[0].join(',') + 'L' + l.line[1].join(',')), trees },
     cars: geo.cars || lanes.filter(l => Math.hypot(l.line[1][0] - l.line[0][0], l.line[1][1] - l.line[0][1]) > W * 0.08).map(l => l.line),
     carScale: Math.max(0.35, Math.min(1, W / 4000)),

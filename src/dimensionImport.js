@@ -65,30 +65,65 @@ export async function readDimensionFile(file) {
   return readDimensionRows(rows);
 }
 
+const inPoly = (x, y, pts) => {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+};
+const baseLabels = geometry => (geometry?.compact ? geometry.LB : geometry?.DM) || [];
+
 // Build dimension labels [text, x, y, rotate] for every matched plot.
 export function placeDimensions(data, geometry, ax) {
   const byLabel = new Map();
   (geometry?.P || []).forEach(row => { byLabel.set(plotKey(ax.lbl(row[0])), row); });
-  const labels = [], notFound = [], plots = new Set();
+  const labels = [], notFound = [], polygons = [];
   data.forEach(r => {
     const row = byLabel.get(plotKey(r.plot));
     if (!row) { notFound.push(r.plot); return; }
     const pts = parsePoints(row[3]);
     if (pts.length < 3) { notFound.push(r.plot); return; }
+    let placed = false;
     SIDES.forEach(s => {
       const text = r[s.key];
-      if (!text || text === '-' ) return;
+      if (!text || text === '-') return;
       const at = sidePoint(pts, s.dir);
       if (!at) return;
       labels.push([text.slice(0, 24), at[0], at[1], s.rotate]);
-      plots.add(row[0]);
+      placed = true;
     });
+    if (placed) polygons.push(pts);
   });
-  return { labels, notFound, plotCount: plots.size };
+  return { labels, notFound, plotCount: polygons.length, polygons };
 }
 
-// Replace every existing dimension label with the imported ones.
-export function applyDimensions(ad, geometry, labels) {
-  const baseCount = (geometry?.compact ? geometry.LB : geometry?.DM)?.length || 0;
-  return { ...ad, dm: {}, dmDel: Array.from({ length: baseCount }, (_, i) => i), dmAdd: labels.map(l => [...l]) };
+// Merge: only the plots in the sheet change. Their old labels (plan labels,
+// earlier uploads or hand-added ones) are removed, every other label is kept.
+// Old position/rotation styles on removed or reused label keys are cleared so
+// they can't leak onto the new labels.
+export function applyDimensions(ad, geometry, labels, polygons) {
+  const inUploaded = (x, y) => polygons.some(pts => inPoly(x, y, pts));
+  const dm = { ...(ad.dm || {}) }, dmDel = [...(ad.dmDel || [])], dmAdd = [...(ad.dmAdd || [])], textStyles = { ...(ad.textStyles || {}) };
+  baseLabels(geometry).forEach((d, i) => {
+    if (dmDel.includes(i)) return;
+    const o = dm[i]; const x = o ? o.x : d[1], y = o ? o.y : d[2];
+    if (inUploaded(x, y)) { dmDel.push(i); delete dm[i]; delete textStyles['dm:b' + i]; }
+  });
+  dmAdd.forEach((d, i) => { if (d && inUploaded(d[1], d[2])) { dmAdd[i] = null; delete textStyles['dm:a' + i]; } });
+  labels.forEach(l => { delete textStyles['dm:a' + dmAdd.length]; dmAdd.push([...l]); });
+  return { ...ad, dm, dmDel, dmAdd, textStyles };
+}
+
+// Bring back plan labels that an earlier upload removed, except on plots that
+// now have uploaded labels.
+export function restorePlanDimensions(ad, geometry) {
+  const covered = (geometry?.P || []).map(r => parsePoints(r[3]))
+    .filter(pts => (ad.dmAdd || []).some(d => d && inPoly(d[1], d[2], pts)));
+  const keep = (ad.dmDel || []).filter(i => { const d = baseLabels(geometry)[i]; return d && covered.some(pts => inPoly(d[1], d[2], pts)); });
+  const restored = (ad.dmDel || []).length - keep.length;
+  const textStyles = { ...(ad.textStyles || {}) };
+  (ad.dmDel || []).forEach(i => { if (!keep.includes(i)) delete textStyles['dm:b' + i]; });
+  return { ad: { ...ad, dmDel: keep, textStyles }, restored };
 }

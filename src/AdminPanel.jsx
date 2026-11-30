@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { AD0, delDm, revertPlot, setDm, setPlot } from './adminData.js';
 import { cents } from './plots.js';
 import { normalizeIndianMobile, INDIAN_MOBILE_ERROR } from './validation.js';
-import { readDimensionFile, placeDimensions, applyDimensions } from './dimensionImport.js';
+import { readDimensionFile, placeDimensions, applyDimensions, restorePlanDimensions } from './dimensionImport.js';
 
 const num = v => parseFloat(v);
 
@@ -300,9 +300,9 @@ export default function AdminPanel({ panel, setPanel, ax, setAd, sel, selD, cv, 
     setDimBusy(true); setDimNote(null);
     try {
       const data = await readDimensionFile(f);
-      const { labels, notFound, plotCount } = placeDimensions(data, geometry, ax);
+      const { labels, notFound, plotCount, polygons } = placeDimensions(data, geometry, ax);
       if (!labels.length) throw new Error('No dimensions matched the plots on this map. Check the Plot No column.');
-      setAd(ad => applyDimensions(ad, geometry, labels));
+      setAd(ad => applyDimensions(ad, geometry, labels, polygons));
       setDimNote({ ok: true, t: labels.length + ' dimensions placed on ' + plotCount + ' plots.' + (notFound.length ? ' Not on this map: ' + notFound.slice(0, 12).join(', ') + (notFound.length > 12 ? '…' : '') + '.' : '') });
     } catch (err) {
       setDimNote({ ok: false, t: err.message || 'Could not read the file.' });
@@ -491,8 +491,9 @@ export default function AdminPanel({ panel, setPanel, ax, setAd, sel, selD, cv, 
               </button>
               <input type="file" ref={dimFile} accept=".xlsx,.xls,.csv" hidden onChange={importDimensions} />
               <button type="button" className="plot-color-reset" onClick={downloadDimTemplate}>Download blank template</button>
+              {(ax.ad.dmDel || []).length > 0 && <button type="button" className="plot-color-reset" onClick={() => { setAd(ad => restorePlanDimensions(ad, geometry).ad); setDimNote({ ok: true, t: 'Plan dimensions restored on plots that have no uploaded values.' }); }}>Restore plan dimensions</button>}
               <p className={'hint' + (dimNote?.ok ? ' ok' : '')} style={dimNote && !dimNote.ok ? { color: 'var(--sd)' } : undefined}>
-                {dimNote ? dimNote.t : 'Columns: Plot No, North, South, East, West. Uploading replaces all dimension labels on this map. North/South show horizontally, East/West vertically. Use Undo to go back.'}
+                {dimNote ? dimNote.t : 'Columns: Plot No, North, South, East, West. Only the plots in the sheet are updated; every other dimension stays. North/South show horizontally, East/West vertically. Use Undo to go back.'}
               </p>
             </div>
             <div className="sec">Map colours</div>

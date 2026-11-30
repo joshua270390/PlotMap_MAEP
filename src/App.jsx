@@ -1,3 +1,4 @@
+import { styleCreatedGeometry } from './createdGeometryStyle.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PlotMap from './PlotMap.jsx';
 import AdminPanel from './AdminPanel.jsx';
@@ -360,14 +361,14 @@ export default function App({ projectSlug = 'velavan_nagar', backTo = '' }) {
         if (!response.ok || !data.ok) throw new Error(data.error || 'Could not load this project.');
         const project = (data.projects || []).find(item => item.slug === projectSlug || item.route === '/' + projectSlug);
         if (!project?.geometry?.P?.length) throw new Error('Project map was not found.');
-        if (!cancelled) setDynamicGeometry({
+        if (!cancelled) setDynamicGeometry(styleCreatedGeometry({
           ...project.geometry,
           key: project.geometry.key || project.slug,
           projectId: project.project_id,
           projectName: project.name,
           layoutName: project.layout || (project.name + ' layout'),
           compact: true,
-        });
+        }));
       })
       .catch(error => { if (!cancelled) setLoadError(error.message || 'Could not load project map.'); });
     return () => { cancelled = true; };

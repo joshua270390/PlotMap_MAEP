@@ -64,8 +64,10 @@ const Dims = memo(({ LB, ts = {} }) => LB.map(([s, x, y, r], i) => (
   <ET key={i} k={'lb' + i} s={ts['lb' + i]} cx={x} cy={y}><text data-tk={'lb' + i} data-saraswathi-dimension={i} className={'saraswathi-dimension' + (/ROAD/i.test(s) ? ' road-name' : '')} style={tStyle(ts['lb' + i])} transform={`translate(${x} ${y}) rotate(${r}) translate(0 0)`}>{s}</text></ET>
 )));
 
+// Uploaded / added plot dimensions are feet: show a ' after a plain number (12.20 -> 12.20').
+const dimText = d => { const t = String(d.t ?? '').trim(); return d.k[0] === 'a' && /^\d+(?:\.\d+)?$/.test(t) ? t + "'" : d.t; };
 const Measures = memo(({ ax, selD, ts = {} }) => ax.dmList().map(d => (
-  <ET key={d.k} k={'dm:' + d.k} s={ts['dm:' + d.k]} cx={d.x} cy={d.y}><text data-tk={'dm:' + d.k} data-dm={d.k} className={'dm' + (selD === d.k ? ' dsel' : '')} style={tStyle(ts['dm:' + d.k])} transform={`translate(${d.x} ${d.y}) rotate(${d.r})`}>{d.t}</text></ET>
+  <ET key={d.k} k={'dm:' + d.k} s={ts['dm:' + d.k]} cx={d.x} cy={d.y}><text data-tk={'dm:' + d.k} data-dm={d.k} className={'dm' + (selD === d.k ? ' dsel' : '')} style={tStyle(ts['dm:' + d.k])} transform={`translate(${d.x} ${d.y}) rotate(${d.r})`}>{dimText(d)}</text></ET>
 )));
 
 const PlotAreaLabels = memo(({ labels = [] }) => <g className="plot-area-labels">{labels.map(({ id, x, y, area, cents }) => <text key={id} x={x} y={y} className="plot-area-label">{area} Sq.ft. · {cents} cents</text>)}</g>);

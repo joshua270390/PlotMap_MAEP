@@ -15,6 +15,17 @@ const routeId = routeParts[0] || '';
 const isProjectRoute = routeParts.length === 1 && mapRoutes.has(routeId);
 const isMapRoute = routeParts.length === 2 && mapRoutes.has(routeId) && routeParts[1] === 'layout';
 const isCustomProjectRoute = routeParts.length === 1 && !isDashboard && !isProjectRoute && currentPath !== '/';
+// Created projects follow the same flow as the built-in ones: /slug = landing page, /slug/layout = plot map.
+const isCustomMapRoute = routeParts.length === 2 && routeParts[1] === 'layout' && !mapRoutes.has(routeId);
+const findCustomProject = () => fetch('/api/projects', { cache: 'no-store' })
+  .then(async response => {
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) throw new Error('Project registry unavailable');
+    const project = (data.projects || []).find(item => item.customProjectId != null &&
+      (item.slug === routeId || item.route === '/' + routeId));
+    if (!project?.geometry?.P?.length) throw new Error('Project not found');
+    return project;
+  });
 const root = createRoot(document.getElementById('root'));
 
 if (currentPath === '/') {
@@ -25,17 +36,12 @@ if (currentPath === '/') {
   root.render(<StrictMode><ProjectLandingPage projectSlug={routeId} /></StrictMode>);
 } else if (isMapRoute) {
   root.render(<StrictMode><App projectSlug={routeId} /></StrictMode>);
-} else if (isCustomProjectRoute) {
+} else if (isCustomProjectRoute || isCustomMapRoute) {
   root.render(<StrictMode><main className="project-load-state"><div>Loading project…</div></main></StrictMode>);
-  fetch('/api/projects', { cache: 'no-store' })
-    .then(async response => {
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.ok) throw new Error('Project registry unavailable');
-      const project = (data.projects || []).find(item => item.customProjectId != null &&
-        (item.slug === routeId || item.route === currentPath));
-      if (!project?.geometry?.P?.length) throw new Error('Project not found');
-      root.render(<StrictMode><App projectSlug={project.slug} /></StrictMode>);
-    })
+  findCustomProject()
+    .then(project => root.render(<StrictMode>{isCustomMapRoute
+      ? <App projectSlug={project.slug} backTo={'/' + routeId} />
+      : <ProjectLandingPage projectSlug={project.slug} basePath={'/' + routeId} project={project} />}</StrictMode>))
     .catch(() => window.location.replace('/plot_lists'));
 } else {
   window.location.replace('/plot_lists');

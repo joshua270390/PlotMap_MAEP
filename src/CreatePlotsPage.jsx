@@ -4,6 +4,14 @@ const blank = { name: "", description: "", location: "", route: "", file: null, 
 const routeFromName = name => "/" + String(name || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 55);
 const fileTypes = ".pdf,.png,.jpg,.jpeg,.webp";
 
+// Fit each plot number inside its own plot so neighbouring labels don't overlap.
+const labelSize = (points, label) => {
+  const pts = String(points).trim().split(/\s+/).map(p => p.split(",").map(Number));
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+  return Math.max(10, Math.min(34, (w * 0.85) / (0.62 * Math.max(1, label.length)), h * 0.55));
+};
+
 function GeometryPreview({ geometry }) {
   if (!geometry?.P?.length) return null;
   const { P, G = {} } = geometry;
@@ -12,7 +20,7 @@ function GeometryPreview({ geometry }) {
       <rect width={geometry.canvasWidth || 2000} height={geometry.canvasHeight || 2000} fill="#f0f2ed" />
       {(G.base || []).map((d,i)=><path key={"r"+i} d={d} fill="#c9ced0" stroke="#fff" strokeWidth="12" />)}
       {(G.park || []).map((d,i)=><path key={"p"+i} d={d} fill="#c9dec6" stroke="#fff" strokeWidth="8" />)}
-      {P.map(([id,x,y,points])=><g key={id}><polygon points={points} fill="#fff" stroke="#668276" strokeWidth="8" /><text x={x} y={y} textAnchor="middle" dominantBaseline="central" fontSize="34" fontWeight="700" fill="#263b4d">{geometry.plotLabels?.[id] ?? id}</text></g>)}
+      {P.map(([id,x,y,points])=>{ const label = String(geometry.plotLabels?.[id] ?? id); return <g key={id}><polygon points={points} fill="#fff" stroke="#668276" strokeWidth="5" /><text x={x} y={y} textAnchor="middle" dominantBaseline="central" fontSize={labelSize(points, label)} fontWeight="700" fill="#263b4d">{label}</text></g>; })}
     </svg>
   </div>;
 }

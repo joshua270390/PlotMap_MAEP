@@ -213,7 +213,7 @@ async function analyse(c, file, options = {}) {
     Object.values(node).forEach(cleanSchema);
   };
   cleanSchema(claudeSchema);
-  const prompt = "You are extracting a plotted land layout drawing for a real-estate map. Return ONLY clearly visible plots. Never invent a plot, number, area, or boundary. Each polygon is the visible plot outline in clockwise order. Use the first PDF page only. Return aspect_ratio as page width divided by page height. Coordinates are normalized independently to that page/canvas: x and y from 0 to 1000, written as whole numbers (no decimals). Use the fewest vertices that trace each outline (usually 4). Keep notes under 60 words. If the plan spans multiple pages, explain that limitation in notes. label_position is the plot-number label center in the same coordinates. Read area_sqft only when legible; otherwise use 0. confidence is 0 to 1. Include road and park outlines only when their boundaries are clearly visible. If a plot boundary or number is ambiguous, omit that plot and explain in notes. Keep the geometry faithful to the source; this is a draft requiring human verification.";
+  const prompt = "You are extracting a plotted land layout drawing for a real-estate map. Return ONLY clearly visible plots. Never invent a plot, number, area, or boundary. Each polygon is the visible plot outline in clockwise order. Use the first PDF page only. Return aspect_ratio as page width divided by page height. Coordinates are normalized independently to that page/canvas: x and y from 0 to 1000, written as whole numbers (no decimals). Use the fewest vertices that trace each outline (usually 4). Keep notes under 60 words. If the plan spans multiple pages, explain that limitation in notes. label_position is the plot-number label center in the same coordinates. Read area_sqft only when legible; otherwise use 0. confidence is 0 to 1. Include road and park outlines only when their boundaries are clearly visible. Include EVERY numbered plot on the plan, including small, narrow, corner and suffixed plots (e.g. 4A, 12B, 134-B) and plots at the edges or bottom of the page; do not skip a plot because it is small or tight. If a plot number is readable but its outline is unclear, still include it with your best outline and a low confidence (below 0.6) and list it in notes. Omit only when the plot number itself cannot be read. Keep the geometry faithful to the source; this is a draft requiring human verification.";
   // Use Anthropic Files API so large PDF/image uploads do not inflate the Messages request body.
   // Uploaded file IDs are temporary to this analysis and are deleted in the finally block.
   const uploadedFileIds = [];
@@ -303,7 +303,7 @@ async function analyse(c, file, options = {}) {
   if (!output) throw new Error("Claude did not return plot-layout data. Please try another file.");
   const parsed = parseJsonLoose(output);
   if (!parsed) { console.error("[create-project] Unparseable Claude output (start):", output.slice(0, 300)); throw new Error("Claude returned invalid layout data. Please retry."); }
-  return { geometry: normalizeGeometry(parsed), notes: parsed.notes || "", plots: parsed.plots || [] };
+  return { geometry: normalizeGeometry(parsed), notes: String(parsed.notes || "").replace(/[}\]\s]+$/, "").trim(), plots: parsed.plots || [] };
 }
 
 export default async function handler(request) {

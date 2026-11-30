@@ -142,7 +142,7 @@ const Tooltip = forwardRef(({ status, vpRef, ax, details = {} }, ref) => {
   );
 });
 
-const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectName, layoutName, status, details = {}, filt, setFilt, sel, selD, setSel, onTap, ax, admin, addMode, adminEnquiries = [], cv = null, setCv, setAd, history, children }, ref) {
+const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectName, layoutName, status, details = {}, filt, setFilt, sel, selD, setSel, onTap, ax, admin, addMode, adminEnquiries = [], cv = null, setCv, setAd, history, onOpen3D, children }, ref) {
   const { P, G, LB, bounds, plotAreaLabels = [], roadLabels = [], dimensionLabels = [] } = geometry || { P: V_P, G: V_G, LB: V_LB, bounds: { x: 369, y: 160, width: 2501, height: 3012 } };
   const vpRef = useRef(null), stageRef = useRef(null), ovRef = useRef(null), topRef = useRef(null), tipRef = useRef(null), qRef = useRef(null);
   const view = useRef({}), cb = useRef({});
@@ -184,7 +184,7 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
     };
     v.fit(false);
 
-    const skip = '.zoom,.top,.legend,.apn,#admbtn,.cv-ui,.cv-hist';
+    const skip = '.zoom,.top,.legend,.apn,#admbtn,.cv-ui,.cv-hist,.btn-3d';
     const ptr = new Map(); let moved = 0, tgt = null, tgtD = null, tgtT = null, tgtS = null, drag = null, pd = 0;
     const onWheel = e => {
       if (e.target.closest(skip)) return;
@@ -357,6 +357,8 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
           </image>}
         </svg>
       </div>
+      {onOpen3D && <button className="btn-3d fl" type="button" onClick={onOpen3D} aria-label="View this layout in 3D">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z" /><path d="M12 22V12M21 7l-9 5-9-5" /></svg>3D</button>}
       <div className="zoom fl">
         <button id="zi" aria-label="Zoom in" onClick={() => center(1.5)}>+</button>
         <button id="zo" aria-label="Zoom out" onClick={() => center(1 / 1.5)}>&minus;</button>

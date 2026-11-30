@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AD0, delDm, revertPlot, setDm, setPlot } from './adminData.js';
 import { cents } from './plots.js';
 import { normalizeIndianMobile, INDIAN_MOBILE_ERROR } from './validation.js';
+import { readDimensionFile, placeDimensions, applyDimensions } from './dimensionImport.js';
 
 const num = v => parseFloat(v);
 
@@ -278,6 +279,7 @@ function DmEditor({ k, ax, setAd, onGone }) {
 }
 
 export default function AdminPanel({ panel, setPanel, ax, setAd, sel, selD, cv, addMode, setAddMode, clearSel, status, setStatus, onAdminAuth, onAdminExit, initialAdminPin = '', employeeSession = false, employeeToken = '' }) {
+  const geometry = ax.geometry;
   const [pin, setPin] = useState(''), [authPin, setAuthPin] = useState(''), [pm, setPm] = useState(''), [note, setNote] = useState(null), [rst, setRst] = useState(false), [authBusy, setAuthBusy] = useState(false);
   const [rate, setRate] = useState(ax.ad.rate || '');
   const [isClosing, setIsClosing] = useState(false);
@@ -290,6 +292,30 @@ export default function AdminPanel({ panel, setPanel, ax, setAd, sel, selD, cv, 
   const [customerError, setCustomerError] = useState('');
   const [customerNotice, setCustomerNotice] = useState('');
   const file = useRef(null), rt = useRef(0);
+  const dimFile = useRef(null);
+  const [dimNote, setDimNote] = useState(null), [dimBusy, setDimBusy] = useState(false);
+  const importDimensions = async e => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    setDimBusy(true); setDimNote(null);
+    try {
+      const data = await readDimensionFile(f);
+      const { labels, notFound, plotCount } = placeDimensions(data, geometry, ax);
+      if (!labels.length) throw new Error('No dimensions matched the plots on this map. Check the Plot No column.');
+      setAd(ad => applyDimensions(ad, geometry, labels));
+      setDimNote({ ok: true, t: labels.length + ' dimensions placed on ' + plotCount + ' plots.' + (notFound.length ? ' Not on this map: ' + notFound.slice(0, 12).join(', ') + (notFound.length > 12 ? '…' : '') + '.' : '') });
+    } catch (err) {
+      setDimNote({ ok: false, t: err.message || 'Could not read the file.' });
+    } finally { setDimBusy(false); }
+  };
+  const downloadDimTemplate = () => {
+    const rows = [['Plot No', 'North', 'South', 'East', 'West'], ...(geometry?.P || []).map(r => [ax.lbl(r[0]), '', '', '', ''])];
+    const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = (geometry?.key || 'plots') + '_dimensions_template.csv';
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  };
 
   useEffect(() => { if (initialAdminPin) setAuthPin(initialAdminPin); }, [initialAdminPin]);
   // "Advance options" in the canvas toolbar opens the full editor.
@@ -457,6 +483,17 @@ export default function AdminPanel({ panel, setPanel, ax, setAd, sel, selD, cv, 
                 <div className="pre"><em>&#8377;</em><input type="number" min="0" step="any" placeholder="0" value={rate} onChange={e => setRate(e.target.value)}
                   onBlur={() => setAd(ad => ({ ...ad, rate: Math.max(0, num(rate) || 0) }))} /></div>
               </label>
+            </div>
+            <div className="sec">Dimension</div>
+            <div className="card">
+              <button className="tool" type="button" disabled={dimBusy} onClick={() => dimFile.current.click()}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14" /></svg>{dimBusy ? 'Reading…' : 'Upload dimension Excel'}
+              </button>
+              <input type="file" ref={dimFile} accept=".xlsx,.xls,.csv" hidden onChange={importDimensions} />
+              <button type="button" className="plot-color-reset" onClick={downloadDimTemplate}>Download blank template</button>
+              <p className={'hint' + (dimNote?.ok ? ' ok' : '')} style={dimNote && !dimNote.ok ? { color: 'var(--sd)' } : undefined}>
+                {dimNote ? dimNote.t : 'Columns: Plot No, North, South, East, West. Uploading replaces all dimension labels on this map. North/South show horizontally, East/West vertically. Use Undo to go back.'}
+              </p>
             </div>
             <div className="sec">Map colours</div>
             <div className="card map-colour-card">

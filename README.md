@@ -66,3 +66,11 @@ Notes:
 - Dimension labels (`LB`) are the metre values printed on the layout plan.
 - Look: white plots, black roads, trees around the boundary and moving cars. These are opt-in per geometry (`mapClass: 'grace-map'`, `showTrees`, `cars`), so the other projects are unchanged.
 
+
+## Dimension Excel upload (Admin Studio)
+
+Admin Edit → **Dimension → Upload dimension Excel** (`.xlsx`, `.xls` or `.csv`). The sheet needs a plot-number column and **North, South, East, West** columns (header row can be anywhere near the top). Each value is placed just inside that side of the plot: North/South horizontal, East/West vertical. Uploading replaces every dimension label on that map and is saved like any other Admin edit (shared map edits, Undo works). **Download blank template** gives a CSV with every plot number of the current map. Plot numbers not on the map are listed after the upload.
+
+## 3D view
+
+Maps whose geometry sets `show3D: true` (Grace City) get a yellow **3D** button. It opens a full-screen three.js view built from the same geometry: plots with live status colours, roads, parks, trees, street lights and moving cars; camera presets, Availability/Design colouring, Day/Golden hour/Night, Live. Tapping a plot opens the usual plot details. three.js and the Excel reader load only when used.

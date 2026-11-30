@@ -1136,6 +1136,9 @@ svg.saraswathi-map.grace-map text.n.a { fill: #1b2433; stroke: #fff; }
 /* 3D view (opt-in per geometry with show3D) */
 .btn-3d{position:absolute;right:12px;bottom:calc(226px + env(safe-area-inset-bottom,0px));width:58px;height:58px;border-radius:14px;padding:0;border:0;background:linear-gradient(180deg,#facc15,#f59e0b);color:#1a1200;font:800 17px/1 "Instrument Sans",system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center;box-shadow:0 0 0 4px rgba(245,158,11,.22),0 8px 20px rgba(0,0,0,.18);cursor:pointer;z-index:5}
 .btn-3d:hover{filter:brightness(1.06)}
+.btn-3d{flex-direction:column;gap:3px}
+.btn-3d svg.btn-3d-ico{position:static!important;inset:auto!important;display:block;flex:none;width:22px!important;height:22px!important;margin:0!important;transform:none}
+.btn-3d .btn-3d-txt{display:block;font:800 13px/1 "Instrument Sans",system-ui,sans-serif;letter-spacing:.02em;margin:0}
 .btn-dims{position:absolute;right:12px;bottom:calc(296px + env(safe-area-inset-bottom,0px));z-index:4;padding:10px 14px;font-weight:600;cursor:pointer}
 .btn-dims[aria-pressed="false"]{background:#1b2433;color:#fff;border-color:#1b2433}
 #vp:not(:has(.btn-3d)) .btn-dims{bottom:calc(226px + env(safe-area-inset-bottom,0px))}

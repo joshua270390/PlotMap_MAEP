@@ -143,6 +143,10 @@ const Tooltip = forwardRef(({ status, vpRef, ax, details = {} }, ref) => {
 });
 
 const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectName, layoutName, status, details = {}, filt, setFilt, sel, selD, setSel, onTap, ax, admin, addMode, adminEnquiries = [], cv = null, setCv, setAd, history, onOpen3D, children }, ref) {
+  const dimsKey = 'plotmap-dims-hidden:' + (geometry?.key || 'velavan_nagar');
+  const [dimsHidden, setDimsHidden] = useState(() => { try { return window.localStorage.getItem(dimsKey) === '1'; } catch { return false; } });
+  const toggleDims = () => setDimsHidden(v => { const n = !v; try { window.localStorage.setItem(dimsKey, n ? '1' : '0'); } catch { /* storage off */ } return n; });
+  const hasDims = ax.dmList().length > 0 || (!geometry?.compact && (geometry?.LB || []).length > 0);
   const { P, G, LB, bounds, plotAreaLabels = [], roadLabels = [], dimensionLabels = [] } = geometry || { P: V_P, G: V_G, LB: V_LB, bounds: { x: 369, y: 160, width: 2501, height: 3012 } };
   const vpRef = useRef(null), stageRef = useRef(null), ovRef = useRef(null), topRef = useRef(null), tipRef = useRef(null), qRef = useRef(null);
   const view = useRef({}), cb = useRef({});
@@ -184,7 +188,7 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
     };
     v.fit(false);
 
-    const skip = '.zoom,.top,.legend,.apn,#admbtn,.cv-ui,.cv-hist,.btn-3d';
+    const skip = '.zoom,.top,.legend,.apn,#admbtn,.cv-ui,.cv-hist,.btn-3d,.btn-dims';
     const ptr = new Map(); let moved = 0, tgt = null, tgtD = null, tgtT = null, tgtS = null, drag = null, pd = 0;
     const onWheel = e => {
       if (e.target.closest(skip)) return;
@@ -339,7 +343,7 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
         </div>
       </div>
       <div id="stage" ref={stageRef} style={{ width: geometry?.canvasWidth || 4400, height: geometry?.canvasHeight || 3400 }}>
-        <svg id="ov" ref={ovRef} className={!!geometry?.compact ? "saraswathi-map" + (geometry?.mapClass ? " " + geometry.mapClass : "") : undefined} style={{ width: !!geometry?.compact ? bounds.width : (geometry?.canvasWidth || 4400), height: !!geometry?.compact ? bounds.height : (geometry?.canvasHeight || 3400) }} viewBox={!!geometry?.compact ? `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}` : `0 0 ${geometry?.canvasWidth || 4400} ${geometry?.canvasHeight || 3400}`}>
+        <svg id="ov" ref={ovRef} className={[geometry?.compact ? "saraswathi-map" : "", geometry?.compact && geometry?.mapClass ? geometry.mapClass : "", dimsHidden ? "dims-off" : ""].filter(Boolean).join(" ") || undefined} style={{ width: !!geometry?.compact ? bounds.width : (geometry?.canvasWidth || 4400), height: !!geometry?.compact ? bounds.height : (geometry?.canvasHeight || 3400) }} viewBox={!!geometry?.compact ? `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}` : `0 0 ${geometry?.canvasWidth || 4400} ${geometry?.canvasHeight || 3400}`}>
           <Ground G={G} colors={ax.ad.mapColors || {}} fills={ax.ad.shapeFills || {}} />{geometry?.cars && <Cars lines={geometry.cars} />}<Plots P={P} status={status} filt={filt} sel={sel} ax={ax} colors={ax.ad.colors || {}} /><RoadLabels labels={roadLabels} ts={ax.ad.textStyles || {}} /><DimensionLabels labels={dimensionLabels} ts={ax.ad.textStyles || {}} />{admin && <EnquiryPins P={P} enquiries={adminEnquiries} ax={ax} />}{(!geometry?.compact || geometry?.showTrees) && <Trees G={G} />}<PlotNumbers P={P} status={status} filt={filt} ax={ax} ts={ax.ad.textStyles || {}} /><Measures ax={ax} selD={selD} ts={ax.ad.textStyles || {}} />{!geometry?.compact && <Dims LB={LB} ts={ax.ad.textStyles || {}} />}{!geometry?.compact && <image href="/mary-ann-plotmap-logo.png" x="470" y="440" width="600" height="451.7" preserveAspectRatio="xMidYMid meet" opacity="0.88" pointerEvents="none" />}
           {!geometry?.compact && <g className="map-compass" transform="translate(2590 440) scale(2.4)" aria-label="North compass">
             <title>North compass</title>
@@ -357,8 +361,8 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
           </image>}
         </svg>
       </div>
-      {onOpen3D && <button className="btn-3d fl" type="button" onClick={onOpen3D} aria-label="View this layout in 3D">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z" /><path d="M12 22V12M21 7l-9 5-9-5" /></svg>3D</button>}
+      {hasDims && <button className="btn-dims fl" type="button" aria-pressed={!dimsHidden} onClick={toggleDims}>{dimsHidden ? 'Show dimensions' : 'Hide dimensions'}</button>}
+      {onOpen3D && <button className="btn-3d fl" type="button" onClick={onOpen3D} aria-label="View this layout in 3D">3D</button>}
       <div className="zoom fl">
         <button id="zi" aria-label="Zoom in" onClick={() => center(1.5)}>+</button>
         <button id="zo" aria-label="Zoom out" onClick={() => center(1 / 1.5)}>&minus;</button>

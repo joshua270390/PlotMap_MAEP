@@ -15,8 +15,19 @@ export const AD0 = () => ({ lbl: {}, area: {}, pos: {}, dm: {}, dmDel: [], dmAdd
 export const loadAd = geometry => { try { return Object.assign(AD0(), JSON.parse(localStorage.getItem(projectKey(geometry)) || '{}')); } catch (_) { return AD0(); } };
 export const saveAd = (ad, geometry) => { try { localStorage.setItem(projectKey(geometry), JSON.stringify(ad)); } catch (_) {} };
 
+const inPoly = (x, y, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+const pathPts = d => (String(d).match(/-?\d+(?:\.\d+)?/g) || []).map(Number).reduce((a, n, i, arr) => (i % 2 ? a : a.concat([[n, arr[i + 1]]])), []);
+// Open land with no plot number (park / green area): dimension labels there are hidden when the layout asks for it.
+const openLandTest = (geometry, P) => {
+  if (!geometry?.noOpenLandDims) return () => false;
+  const parks = (geometry.G?.park || []).map(pathPts).filter(p => p.length > 2);
+  const plots = P.map(p => String(p[3] || '').trim().split(/\s+/).map(q => q.split(',').map(Number))).filter(p => p.length > 2);
+  return (x, y) => parks.some(pts => inPoly(x, y, pts)) && !plots.some(pts => inPoly(x, y, pts));
+};
+
 export function makeApi(ad, geometry) {
   const { P, DM, AREAS, POS } = modelFor(geometry);
+  const onOpenLand = openLandTest(geometry, P);
   const lbl = id => { const v = ad.lbl[id]; return v != null && v !== '' ? String(v) : String(geometry?.plotLabels?.[id] ?? id); };
   const areaOf = id => { const v = ad.area[id]; return v != null ? +v : AREAS[id]; };
   const posOf = id => ad.pos[id] || POS[id];
@@ -29,7 +40,7 @@ export function makeApi(ad, geometry) {
       L.push(o ? { k: 'b' + i, ...o } : { k: 'b' + i, t: d[0], x: d[1], y: d[2], r: d[3] });
     });
     ad.dmAdd.forEach((d, i) => { if (d) L.push({ k: 'a' + i, t: d[0], x: d[1], y: d[2], r: d[3] }); });
-    return L;
+    return L.filter(d => !onOpenLand(+d.x, +d.y));
   };
   return { ad, geometry, lbl, areaOf, posOf, findId, dmList, rate: +ad.rate || RATE };
 }

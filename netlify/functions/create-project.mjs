@@ -147,6 +147,43 @@ async function canManageProjects(request, c) {
     new URLSearchParams({ select: "id,active", id: "eq." + claims.sub, limit: "1" }).toString());
   return Boolean(employee.ok && employee.data?.[0] && employee.data[0].active !== false);
 }
+const MAX_OUTPUT_TOKENS = Math.min(128000, Math.max(4000, Number(process.env.CLAUDE_PLOT_MAX_TOKENS) || 48000));
+
+// Read an Anthropic SSE stream into { text, stop_reason, usage }.
+async function readClaudeStream(response) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "", text = "", stop_reason = null, usage = {};
+  const handle = line => {
+    if (!line.startsWith("data:")) return;
+    let ev; try { ev = JSON.parse(line.slice(5).trim()); } catch { return; }
+    if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta") text += ev.delta.text;
+    else if (ev.type === "message_start") usage = { ...usage, ...(ev.message?.usage || {}) };
+    else if (ev.type === "message_delta") { stop_reason = ev.delta?.stop_reason ?? stop_reason; usage = { ...usage, ...(ev.usage || {}) }; }
+    else if (ev.type === "error") { console.error("[create-project] Claude stream error:", ev.error?.type, ev.error?.message); throw new Error("Claude AI analysis was interrupted (" + (ev.error?.type || "error") + "). Please retry."); }
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let nl;
+    while ((nl = buffer.indexOf("\n")) >= 0) { handle(buffer.slice(0, nl).trimEnd()); buffer = buffer.slice(nl + 1); }
+  }
+  if (buffer.trim()) handle(buffer.trim());
+  return { text, stop_reason, usage };
+}
+
+// Parse JSON even if wrapped in ``` fences or surrounded by stray text.
+function parseJsonLoose(output) {
+  const t = String(output || "").trim();
+  try { return JSON.parse(t); } catch {}
+  const fenced = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced) { try { return JSON.parse(fenced[1]); } catch {} }
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch {} }
+  return null;
+}
+
 async function analyse(c, file, options = {}) {
   const key = (process.env.ANTHROPIC_API_KEY || "").trim();
   if (!key) throw new Error("ANTHROPIC_API_KEY is missing from Netlify Function environment variables.");
@@ -176,7 +213,7 @@ async function analyse(c, file, options = {}) {
     Object.values(node).forEach(cleanSchema);
   };
   cleanSchema(claudeSchema);
-  const prompt = "You are extracting a plotted land layout drawing for a real-estate map. Return ONLY clearly visible plots. Never invent a plot, number, area, or boundary. Each polygon is the visible plot outline in clockwise order. Use the first PDF page only. Return aspect_ratio as page width divided by page height. Coordinates are normalized independently to that page/canvas: x and y from 0 to 1000. If the plan spans multiple pages, explain that limitation in notes. label_position is the plot-number label center in the same coordinates. Read area_sqft only when legible; otherwise use 0. confidence is 0 to 1. Include road and park outlines only when their boundaries are clearly visible. If a plot boundary or number is ambiguous, omit that plot and explain in notes. Keep the geometry faithful to the source; this is a draft requiring human verification.";
+  const prompt = "You are extracting a plotted land layout drawing for a real-estate map. Return ONLY clearly visible plots. Never invent a plot, number, area, or boundary. Each polygon is the visible plot outline in clockwise order. Use the first PDF page only. Return aspect_ratio as page width divided by page height. Coordinates are normalized independently to that page/canvas: x and y from 0 to 1000, written as whole numbers (no decimals). Use the fewest vertices that trace each outline (usually 4). Keep notes under 60 words. If the plan spans multiple pages, explain that limitation in notes. label_position is the plot-number label center in the same coordinates. Read area_sqft only when legible; otherwise use 0. confidence is 0 to 1. Include road and park outlines only when their boundaries are clearly visible. If a plot boundary or number is ambiguous, omit that plot and explain in notes. Keep the geometry faithful to the source; this is a draft requiring human verification.";
   // Use Anthropic Files API so large PDF/image uploads do not inflate the Messages request body.
   // Uploaded file IDs are temporary to this analysis and are deleted in the finally block.
   const uploadedFileIds = [];
@@ -213,7 +250,9 @@ async function analyse(c, file, options = {}) {
     const fileContent = [await uploadToClaude(file)];
     for (const contextFile of (options.contextFiles || [])) fileContent.push(await uploadToClaude(contextFile));
     fileContent.push({ type: "text", text: completePrompt });
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
+    // Stream the reply: a big layout can need far more than 12k output tokens, and
+    // streaming keeps the connection alive for long generations (background function, 15 min).
+    const callClaude = maxTokens => fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
         "x-api-key": key,
@@ -223,17 +262,28 @@ async function analyse(c, file, options = {}) {
       },
       body: JSON.stringify({
         model,
-        max_tokens: 12000,
+        max_tokens: maxTokens,
+        stream: true,
         messages: [{ role: "user", content: fileContent }],
         output_config: { format: { type: "json_schema", schema: claudeSchema } },
       }),
-      signal: AbortSignal.timeout(120000),
+      signal: AbortSignal.timeout(12 * 60 * 1000),
     });
-    raw = await response.json().catch(() => ({}));
+    let response = await callClaude(MAX_OUTPUT_TOKENS);
     if (!response.ok) {
-      console.error("[create-project] Claude API error:", response.status, raw?.error?.message || "unknown");
-      throw new Error("Claude AI analysis failed. Check Anthropic API billing, model access and uploaded file quality.");
+      let err = await response.json().catch(() => ({}));
+      // Older/smaller models have a lower output cap: retry once with a safe value.
+      if (response.status === 400 && /max_tokens/i.test(err?.error?.message || "") && MAX_OUTPUT_TOKENS > 16000) {
+        console.error("[create-project] max_tokens too high for model, retrying with 16000:", err?.error?.message);
+        response = await callClaude(16000);
+        if (!response.ok) err = await response.json().catch(() => ({}));
+      }
+      if (!response.ok) {
+        console.error("[create-project] Claude API error:", response.status, err?.error?.message || "unknown");
+        throw new Error("Claude AI analysis failed. Check Anthropic API billing, model access and uploaded file quality.");
+      }
     }
+    raw = await readClaudeStream(response);
   } finally {
     await Promise.all(uploadedFileIds.map(async fileId => {
       try {
@@ -246,11 +296,13 @@ async function analyse(c, file, options = {}) {
       } catch (error) { console.error("[create-project] Claude temporary file cleanup failed:", fileId, error?.message || ""); }
     }));
   }
-  const output = (raw.content || []).find(item => item.type === "text")?.text;
+  const output = raw.text || "";
+  console.log("[create-project] Claude finished:", raw.stop_reason, "output chars:", output.length, "usage:", JSON.stringify(raw.usage || {}));
+  if (raw.stop_reason === "max_tokens") throw new Error("This layout is too large for one AI pass (output limit reached). Split the plan into parts (for example one block per upload) and try again.");
+  if (raw.stop_reason === "refusal") throw new Error("Claude declined to read this file. Please upload a clear layout plan.");
   if (!output) throw new Error("Claude did not return plot-layout data. Please try another file.");
-  let parsed;
-  try { parsed = JSON.parse(output); }
-  catch { throw new Error("Claude returned invalid layout data. Please retry."); }
+  const parsed = parseJsonLoose(output);
+  if (!parsed) { console.error("[create-project] Unparseable Claude output (start):", output.slice(0, 300)); throw new Error("Claude returned invalid layout data. Please retry."); }
   return { geometry: normalizeGeometry(parsed), notes: parsed.notes || "", plots: parsed.plots || [] };
 }
 

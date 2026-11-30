@@ -1,4 +1,4 @@
-import { claimAdminSession, verifyAdmin, releaseAdminSession } from "../lib/admin-session.mjs";
+import { verifyAdmin } from "../lib/admin-session.mjs";
 
 export default async function handler(request) {
   const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -17,16 +17,13 @@ export default async function handler(request) {
 
   const action = new URL(request.url).searchParams.get("action") || "login";
 
-  // Heartbeat: keeps this admin's session (and the one-admin lock) alive.
+  // Keep the existing heartbeat endpoint compatible without enforcing a device lock.
   if (action === "ping") {
     return (await verifyAdmin(request))
       ? send({ ok: true })
       : send({ ok: false, code: "session_ended", error: "Your Admin session has ended. Please sign in again." }, 401);
   }
-  if (action === "logout") {
-    await releaseAdminSession(request);
-    return send({ ok: true });
-  }
+  if (action === "logout") return send({ ok: true });
 
   let body;
   try { body = await request.json(); } catch { body = null; }
@@ -34,7 +31,5 @@ export default async function handler(request) {
   const pin = String(body?.pin ?? "");
   if (!pin || pin !== expected) return send({ ok: false, error: "Incorrect Admin PIN." }, 401);
 
-  const claim = await claimAdminSession(request.headers.get("x-admin-session") || "");
-  if (!claim.ok) return send({ ok: false, code: claim.status === 409 ? "admin_in_use" : "setup", error: claim.error }, claim.status);
-  return send({ ok: true, session: claim.session });
+  return send({ ok: true });
 }

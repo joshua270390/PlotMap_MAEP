@@ -28,15 +28,16 @@ const LEGACY_PROJECTS = {
   grace_city: { name: 'Grace City', location: 'Kallikudi – Chennampatti, Madurai', layout: 'Chennampatti layout', intro: 'Explore Grace City and view its interactive plot layout.', tamil: 'கள்ளிக்குடி–சென்னம்பட்டி பகுதியில் அமைந்துள்ள கிரேஸ் சிட்டி மனைப்பிரிவை அறிந்துகொள்ளுங்கள்.' },
 };
 
-function LegacyProjectLandingPage({ projectSlug }) {
+function LegacyProjectLandingPage({ projectSlug, basePath = '', info = null }) {
   const project = LEGACY_PROJECTS[projectSlug] || {
-    name: projectSlug.replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase()),
-    location: 'Madurai, Tamil Nadu',
-    layout: 'Project layout',
-    intro: 'Discover this project and explore its interactive plot layout online.',
+    name: text(info?.name).trim() || projectSlug.replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase()),
+    location: text(info?.location).trim() || 'Madurai, Tamil Nadu',
+    layout: text(info?.layout).trim() || 'Project layout',
+    plots: info?.geometry?.P?.length ? info.geometry.P.length + ' plots' : undefined,
+    intro: text(info?.description).trim() || 'Discover this project and explore its interactive plot layout online.',
     tamil: 'இந்த மனைப்பிரிவை அறிந்துகொண்டு அதன் வரைபடத்தை ஆன்லைனில் பார்வையிடுங்கள்.',
   };
-  const layoutUrl = '/' + projectSlug + '/layout';
+  const layoutUrl = (basePath || '/' + projectSlug) + '/layout';
   return (
     <main className="lp-legacy-page">
       <header className="lp-legacy-header">
@@ -95,7 +96,8 @@ function LegacyProjectLandingPage({ projectSlug }) {
   );
 }
 
-export default function ProjectLandingPage({ projectSlug }) {
+export default function ProjectLandingPage({ projectSlug, basePath = '', project = null }) {
+  const layoutHref = (basePath || '/' + projectSlug) + '/layout';
   const [content, setContent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -145,7 +147,7 @@ export default function ProjectLandingPage({ projectSlug }) {
   const hasSiteMedia = photos.length > 0 || videos.length > 0;
 
   useEffect(() => {
-    document.title = (text(content?.hero?.title) || projectSlug.replaceAll('_', ' ')) + ' | Mary Ann Elite Properties';
+    document.title = (text(content?.hero?.title) || text(project?.name) || projectSlug.replaceAll('_', ' ')) + ' | Mary Ann Elite Properties';
   }, [content, projectSlug]);
 
   const submitEnquiry = event => {
@@ -185,7 +187,7 @@ export default function ProjectLandingPage({ projectSlug }) {
     </main>
   );
   if (error) return <main className="lp-page"><div className="lp-state"><h1>Unable to load this project</h1><p>{error}</p></div></main>;
-  if (!content) return <LegacyProjectLandingPage projectSlug={projectSlug} />;
+  if (!content) return <LegacyProjectLandingPage projectSlug={projectSlug} basePath={basePath} info={project} />;
 
   return (
     <main className="lp-page">
@@ -208,7 +210,7 @@ export default function ProjectLandingPage({ projectSlug }) {
               {phone && <a className="lp-button" href={'tel:' + phone}>☎ {contact.callLabel || 'Call Now'}</a>}
               {whatsappHref && <a className="lp-button lp-button-green" href={whatsappHref} target="_blank" rel="noreferrer">▣ {contact.whatsappLabel || 'WhatsApp Us'}</a>}
               <a className="lp-button lp-button-orange" href="#enquiry">⌖ {contact.visitLabel || 'Book Site Visit'}</a>
-              <a className="lp-button" href={'/' + projectSlug + '/layout'}>▦ View Layout</a>
+              <a className="lp-button" href={layoutHref}>▦ View Layout</a>
             </div>
           </div>
           <div className="lp-hero-image">

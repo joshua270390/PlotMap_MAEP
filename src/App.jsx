@@ -347,7 +347,7 @@ function PlotMapApp({ geometry, backToProject = null }) {
 }
 
 
-export default function App({ projectSlug = 'velavan_nagar' }) {
+export default function App({ projectSlug = 'velavan_nagar', backTo = '' }) {
   const staticGeometry = GEOMETRIES[projectSlug];
   const [dynamicGeometry, setDynamicGeometry] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -375,5 +375,5 @@ export default function App({ projectSlug = 'velavan_nagar' }) {
 
   const geometry = staticGeometry || dynamicGeometry;
   if (!geometry) return <main className="project-load-state"><div><strong>{loadError ? 'Project unavailable' : 'Loading plot map…'}</strong><p>{loadError || 'Please wait while we load the interactive layout.'}</p><a href="/plot_lists">Back to Plot Lists</a></div></main>;
-  return <PlotMapApp geometry={geometry} backToProject={staticGeometry ? '/' + projectSlug : '/plot_lists'} />;
+  return <PlotMapApp geometry={geometry} backToProject={staticGeometry ? '/' + projectSlug : (backTo || '/plot_lists')} />;
 }

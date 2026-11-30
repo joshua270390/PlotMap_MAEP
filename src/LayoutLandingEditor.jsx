@@ -25,8 +25,12 @@ function Repeater({title,items,fields,onChange}) {
 }
 export default function LayoutLandingEditor({pin,employeeToken,setError,setNotice}) {
   const [slug,setSlug]=useState(PROJECTS[0][0]),[content,setContent]=useState(blank(PROJECTS[0][1]));
+  // Built-in projects plus projects made in Create Plots (slug, name, public path).
+  const [projects,setProjects]=useState(PROJECTS);
+  useEffect(()=>{fetch('/api/projects',{cache:'no-store'}).then(r=>r.json()).then(d=>{const extra=(d?.projects||[]).filter(p=>p.customProjectId!=null&&/^[a-z0-9_]{2,80}$/.test(p.slug||'')&&!PROJECTS.some(([id])=>id===p.slug)).map(p=>[p.slug,p.name||p.slug,p.route||('/'+p.slug)]);if(extra.length)setProjects([...PROJECTS,...extra]);}).catch(()=>{});},[]);
   const [saved,setSaved]=useState([]),[busy,setBusy]=useState(false),[dirty,setDirty]=useState(false),[loaded,setLoaded]=useState(false);
-  const name=PROJECTS.find(p=>p[0]===slug)?.[1]||slug;
+  const name=projects.find(p=>p[0]===slug)?.[1]||slug;
+  const publicPath=projects.find(p=>p[0]===slug)?.[2]||('/'+slug);
   const headers={'Content-Type':'application/json',...(employeeToken?{'x-employee-token':employeeToken}:{'x-admin-pin':pin})};
   async function load(next=slug) {
     setBusy(true);setError('');
@@ -35,7 +39,7 @@ export default function LayoutLandingEditor({pin,employeeToken,setError,setNotic
       const list=await a.json().catch(()=>({})),one=await b.json().catch(()=>({}));
       if(!a.ok||!list.ok)throw new Error(list.error||'Could not load landing page list.');
       if(!b.ok||!one.ok)throw new Error(one.error||'Could not load landing page.');
-      setSaved(list.pages||[]);setContent(one.page?.content?copy(one.page.content):blank(PROJECTS.find(p=>p[0]===next)?.[1]||next));setDirty(false);setLoaded(true);
+      setSaved(list.pages||[]);setContent(one.page?.content?copy(one.page.content):blank(projects.find(p=>p[0]===next)?.[1]||next));setDirty(false);setLoaded(true);
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
   useEffect(()=>{load(slug);},[pin,employeeToken]);
@@ -56,7 +60,7 @@ export default function LayoutLandingEditor({pin,employeeToken,setError,setNotic
   const get=path=>path.split('.').reduce((o,k)=>o?.[k],content);
   return <div className="ll-manager">
     <div className="ll-intro"><div><span className="ll-kicker">PUBLIC PROJECT PAGE CONTENT</span><h2>Layout Landing</h2><p>Each project has independent landing-page content. Nothing is copied from Plot List.</p></div><span className="ll-state">{saved.some(p=>p.slug===slug)?'Saved content exists':'Not published yet'}</span></div>
-    <div className="ll-toolbar"><label>Project<select value={slug} onChange={e=>changeProject(e.target.value)}>{PROJECTS.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label><a href={'/'+slug} target="_blank" rel="noreferrer">Preview public page ↗</a></div>
+    <div className="ll-toolbar"><label>Project<select value={slug} onChange={e=>changeProject(e.target.value)}>{projects.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label><a href={publicPath} target="_blank" rel="noreferrer">Preview public page ↗</a></div>
     <section className="ll-section"><h3>01 · Language and Hero</h3><div className="ll-fields"><Input label="Language (English / Tamil / Both)" value={content.language} onChange={v=>set('language',v)}/><Input label="Hero badge" value={get('hero.badge')} onChange={v=>set('hero.badge',v)}/><Input label="Title · English" value={get('hero.title')} onChange={v=>set('hero.title',v)}/><Input label="Subtitle · English" multi value={get('hero.subtitle')} onChange={v=>set('hero.subtitle',v)}/><Input label="Title · Tamil" value={get('hero.titleTa')} onChange={v=>set('hero.titleTa',v)}/><Input label="Subtitle · Tamil" multi value={get('hero.subtitleTa')} onChange={v=>set('hero.subtitleTa',v)}/></div></section>
     <section className="ll-section"><h3>02 · Call, WhatsApp and Site Visit</h3><div className="ll-fields">{[['Call label','contact.callLabel'],['Call number','contact.callNumber'],['WhatsApp label','contact.whatsappLabel'],['WhatsApp number','contact.whatsappNumber'],['Site visit label','contact.visitLabel']].map(([l,p])=><Input key={p} label={l} value={get(p)} onChange={v=>set(p,v)}/>)}</div></section>
     <section className="ll-section"><h3>03 · Offer banner</h3><div className="ll-fields"><Input label="Offer heading" value={get('offer.heading')} onChange={v=>set('offer.heading',v)}/><Input label="Offer description" multi value={get('offer.description')} onChange={v=>set('offer.description',v)}/></div><label className="ll-check"><input type="checkbox" checked={get('offer.enabled')!==false} onChange={e=>set('offer.enabled',e.target.checked)}/> Display offer banner</label></section>

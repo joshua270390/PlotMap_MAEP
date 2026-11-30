@@ -6,14 +6,6 @@ import LandingPage from './LandingPage.jsx';
 import ProjectLandingPage from './ProjectLandingPage.jsx';
 import './style.css';
 
-let ended = false;
-const endAdminSession = () => {
-  if (ended) return; ended = true;
-  window.sessionStorage.removeItem('maep_admin_pin');
-  window.alert('Your Admin session has ended. Please sign in again.');
-  window.location.assign('/dashboard');
-};
-
 const dashboardPaths = ['/dashboard', '/bookings', '/plot_lists', '/users', '/layout_landing', '/create_plots'];
 const mapRoutes = new Set(['velavan_nagar', 'saraswathi_garden', 'shanmuga_avenue', 'meenakshi_garden_phase1', 'meenakshi_garden_phase2', 'grace_city']);
 const currentPath = window.location.pathname.replace(/\\/+$/, '') || '/';

@@ -47,3 +47,6 @@
 .emi-page input,.emi-page select{width:100%;box-sizing:border-box;background:#fff}.emi-toolbar input{width:auto}.emi-toolbar select{width:auto}
 .emi-drawer input,.emi-drawer select{width:100%;box-sizing:border-box;background:#fff;margin:0}
 .emi-badge{height:auto;line-height:1.4;white-space:nowrap}
+
+.emi-pagination select{width:auto}
+.emi-pagination .page-btn{width:auto}

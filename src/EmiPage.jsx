@@ -6,6 +6,7 @@ import { loadProjects, projectName, schedule, inr, fmtDate, today, openReceipt, 
 export default function EmiPage({ pin }) {
   const [data, setData] = useState(null), [projects, setProjects] = useState([]), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const [units, setUnits] = useState({});
+  const [pageNo, setPageNo] = useState(1), [perPage, setPerPage] = useState(10);
   const [tab, setTab] = useState('all'), [proj, setProj] = useState('all'), [q, setQ] = useState(''), [open, setOpen] = useState(null);
   const headers = { 'Content-Type': 'application/json', 'x-admin-pin': pin };
   const load = async () => {
@@ -58,6 +59,9 @@ export default function EmiPage({ pin }) {
     && (!q || [r.name, r.phone, r.unit].some(v => String(v || '').toLowerCase().includes(q.toLowerCase())))
     && (tab === 'all' || (tab === 'noplan' && !r.plan) || (tab === 'due' && r.sch && (r.sch.overdue.length || (r.sch.next && r.sch.next.due <= in7)))))
     .sort((a, b) => tab === 'due' ? String(a.sch?.next?.due || '9').localeCompare(String(b.sch?.next?.due || '9')) : 0);
+  useEffect(() => { setPageNo(1); }, [tab, proj, q, perPage]);
+  const pageCount = Math.max(1, Math.ceil(shown.length / perPage)), curPage = Math.min(pageNo, pageCount);
+  const pageRows = shown.slice((curPage - 1) * perPage, curPage * perPage);
   const month = today().slice(0, 7);
   const stats = {
     plans: rows.filter(r => r.plan).length,
@@ -84,13 +88,13 @@ export default function EmiPage({ pin }) {
         <option value="all">All projects</option>
         {projects.map(p => <option key={p.id} value={String(p.id)}>{p.name}</option>)}
       </select>
-      <input type="search" placeholder="Search name, mobile or plot" value={q} onChange={e => setQ(e.target.value)} />
+      <input type="search" placeholder="Search name, mobile or unit" value={q} onChange={e => setQ(e.target.value)} />
     </div>
     {!data && !err && <p className="emi-empty">Loading…</p>}
     {data && <div className="emi-table-wrap"><table className="emi-table">
       <thead><tr><th>Customer</th><th>Project · Unit</th><th>EMI plan</th><th>Paid / Balance</th><th>Next due</th><th>Login</th><th /></tr></thead>
       <tbody>
-        {shown.map(r => <tr key={r.k}>
+        {pageRows.map(r => <tr key={r.k}>
           <td><b>{r.name || '—'}</b><small>{r.phone}</small></td>
           <td>{projectName(projects, r.projectId)}<small>Unit {r.unit}{r.booking ? ' · ' + r.booking.status : ''}</small></td>
           <td>{r.plan ? <>{inr(r.plan.emi_amount)} × {r.plan.months}<small>Total {inr(r.plan.total_amount)}</small></> : <span className="emi-muted">No plan</span>}</td>
@@ -101,7 +105,19 @@ export default function EmiPage({ pin }) {
         </tr>)}
         {!shown.length && <tr><td colSpan="7" className="emi-empty">No customers here. Sold/Booked plots from the Bookings page show up here.</td></tr>}
       </tbody>
-    </table></div>}
+    </table>
+      <div className="booking-pagination emi-pagination">
+        <div className="booking-pagination-summary">Showing {shown.length ? (curPage - 1) * perPage + 1 : 0}–{Math.min(curPage * perPage, shown.length)} of {shown.length} customers</div>
+        <div className="booking-pagination-controls">
+          <label>Items per page <select value={perPage} onChange={e => setPerPage(Number(e.target.value))}>{[5, 10, 20, 50, 100].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
+          <button type="button" className="page-btn" onClick={() => setPageNo(1)} disabled={curPage <= 1}>First</button>
+          <button type="button" className="page-btn" onClick={() => setPageNo(Math.max(1, curPage - 1))} disabled={curPage <= 1}>Previous</button>
+          <span className="page-indicator">Page {curPage} of {pageCount}</span>
+          <button type="button" className="page-btn" onClick={() => setPageNo(Math.min(pageCount, curPage + 1))} disabled={curPage >= pageCount}>Next</button>
+          <button type="button" className="page-btn" onClick={() => setPageNo(pageCount)} disabled={curPage >= pageCount}>Last</button>
+        </div>
+      </div>
+    </div>}
     {current && <EmiDrawer row={current} projects={projects} busy={busy} post={post} onClose={() => setOpen(null)} />}
   </div>;
 }

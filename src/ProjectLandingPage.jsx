@@ -26,6 +26,7 @@ const LEGACY_PROJECTS = {
   meenakshi_garden_phase1: { name: 'Sri Meenakshi Garden – Phase 1', location: 'Poonchuthi, Melur, Madurai', layout: 'Poonchuthi layout', intro: 'Explore Sri Meenakshi Garden Phase 1 and view its plot layout.', tamil: 'பூஞ்சுத்தி, மேலூர் பகுதியில் உள்ள ஸ்ரீ மீனாட்சி கார்டன் முதல் கட்ட மனைப்பிரிவை பார்வையிடுங்கள்.' },
   meenakshi_garden_phase2: { name: 'Sri Meenakshi Garden – Phase 2', location: 'Poonchuthi, Melur, Madurai', layout: 'Poonchuthi layout', intro: 'Explore Sri Meenakshi Garden Phase 2 and view its plot layout.', tamil: 'பூஞ்சுத்தி, மேலூர் பகுதியில் உள்ள ஸ்ரீ மீனாட்சி கார்டன் இரண்டாம் கட்ட மனைப்பிரிவை பார்வையிடுங்கள்.' },
   grace_city: { name: 'Grace City', location: 'Kallikudi – Chennampatti, Madurai', layout: 'Chennampatti layout', intro: 'Explore Grace City and view its interactive plot layout.', tamil: 'கள்ளிக்குடி–சென்னம்பட்டி பகுதியில் அமைந்துள்ள கிரேஸ் சிட்டி மனைப்பிரிவை அறிந்துகொள்ளுங்கள்.' },
+  sivagangai_farm_land: { name: 'Sivagangai Farm Land', location: 'Valuthani (R), Sivaganga', layout: 'Valuthani layout', intro: 'Explore Sivagangai Farm Land and view its interactive plot layout.', tamil: 'சிவகங்கை மாவட்டத்தில் உள்ள பண்ணை நில மனைப்பிரிவை அறிந்துகொள்ளுங்கள்.' },
 };
 
 function LegacyProjectLandingPage({ projectSlug, basePath = '', info = null }) {

@@ -10,6 +10,7 @@ import { P as S_P, G as S_G, LB as S_LB, DM as S_DM, bounds as S_BOUNDS, plotAre
 import { P as SH_P, G as SH_G, LB as SH_LB, DM as SH_DM, bounds as SH_BOUNDS, plotAreaLabels as SH_PLOT_AREA_LABELS, roadLabels as SH_ROAD_LABELS, dimensionLabels as SH_DIMENSION_LABELS } from './shanmugaGeometry.js';
 import { P as M1_P, G as M1_G, LB as M1_LB, DM as M1_DM, bounds as M1_BOUNDS, plotAreaLabels as M1_PLOT_AREA_LABELS, roadLabels as M1_ROAD_LABELS, dimensionLabels as M1_DIMENSION_LABELS } from './meenakshiPhase1Geometry.js';
 import { P as M2_P, G as M2_G, LB as M2_LB, DM as M2_DM, bounds as M2_BOUNDS, plotAreaLabels as M2_PLOT_AREA_LABELS, roadLabels as M2_ROAD_LABELS, dimensionLabels as M2_DIMENSION_LABELS } from './meenakshiPhase2Geometry.js';
+import { P as SF_P, G as SF_G, LB as SF_LB, DM as SF_DM, bounds as SF_BOUNDS, plotAreaLabels as SF_PLOT_AREA_LABELS, roadLabels as SF_ROAD_LABELS, dimensionLabels as SF_DIMENSION_LABELS, plotLabels as SF_PLOT_LABELS, cars as SF_CARS } from './sivagangaiFarmGeometry.js';
 import { P as GC_P, G as GC_G, LB as GC_LB, DM as GC_DM, bounds as GC_BOUNDS, plotAreaLabels as GC_PLOT_AREA_LABELS, roadLabels as GC_ROAD_LABELS, dimensionLabels as GC_DIMENSION_LABELS, plotLabels as GC_PLOT_LABELS, cars as GC_CARS } from './graceCityGeometry.js';
 import { toStatus } from './plots.js';
 import { addDm, loadAd, makeApi, saveAd, fetchServerAd, pushServerAd, reclaimAdmin, loadBase, saveBase, backupLocal, AD0 } from './adminData.js';
@@ -22,6 +23,7 @@ const GEOMETRIES = {
   meenakshi_garden_phase1: { key: 'meenakshi_garden_phase1', compact: true, projectId: 4, P: M1_P, G: M1_G, LB: M1_LB, DM: M1_DM, bounds: M1_BOUNDS, plotAreaLabels: M1_PLOT_AREA_LABELS, roadLabels: M1_ROAD_LABELS, dimensionLabels: M1_DIMENSION_LABELS, projectName: 'Sri Meenakshi Garden - Phase 1', layoutName: 'Poonchuthi layout' },
   meenakshi_garden_phase2: { key: 'meenakshi_garden_phase2', compact: true, projectId: 5, P: M2_P, G: M2_G, LB: M2_LB, DM: M2_DM, bounds: M2_BOUNDS, plotAreaLabels: M2_PLOT_AREA_LABELS, roadLabels: M2_ROAD_LABELS, dimensionLabels: M2_DIMENSION_LABELS, projectName: 'Sri Meenakshi Garden - Phase 2', layoutName: 'Poonchuthi layout' },
   grace_city: { key: 'grace_city', compact: true, projectId: 6, P: GC_P, G: GC_G, LB: GC_LB, DM: GC_DM, bounds: GC_BOUNDS, plotAreaLabels: GC_PLOT_AREA_LABELS, roadLabels: GC_ROAD_LABELS, dimensionLabels: GC_DIMENSION_LABELS, plotLabels: GC_PLOT_LABELS, cars: GC_CARS, mapClass: 'grace-map', showTrees: true, noOpenLandDims: true, show3D: true, projectName: 'Grace City', layoutName: 'Chennampatti layout' },
+  sivagangai_farm_land: { key: 'sivagangai_farm_land', compact: true, projectId: 50, P: SF_P, G: SF_G, LB: SF_LB, DM: SF_DM, bounds: SF_BOUNDS, plotAreaLabels: SF_PLOT_AREA_LABELS, roadLabels: SF_ROAD_LABELS, dimensionLabels: SF_DIMENSION_LABELS, plotLabels: SF_PLOT_LABELS, cars: SF_CARS, mapClass: 'grace-map', showTrees: true, show3D: true, projectName: 'Sivagangai Farm Land', layoutName: 'Valuthani layout' },
 };
 
 function PlotMapApp({ geometry, backToProject = null }) {

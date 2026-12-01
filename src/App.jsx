@@ -13,6 +13,7 @@ import { P as M2_P, G as M2_G, LB as M2_LB, DM as M2_DM, bounds as M2_BOUNDS, pl
 import { P as PF_P, G as PF_G, LB as PF_LB, DM as PF_DM, bounds as PF_BOUNDS, plotAreaLabels as PF_PLOT_AREA_LABELS, roadLabels as PF_ROAD_LABELS, dimensionLabels as PF_DIMENSION_LABELS, plotLabels as PF_PLOT_LABELS, cars as PF_CARS } from './poonchuthiFarmGeometry.js';
 import { P as SF_P, G as SF_G, LB as SF_LB, DM as SF_DM, bounds as SF_BOUNDS, plotAreaLabels as SF_PLOT_AREA_LABELS, roadLabels as SF_ROAD_LABELS, dimensionLabels as SF_DIMENSION_LABELS, plotLabels as SF_PLOT_LABELS, cars as SF_CARS } from './sivagangaiFarmGeometry.js';
 import { P as GC_P, G as GC_G, LB as GC_LB, DM as GC_DM, bounds as GC_BOUNDS, plotAreaLabels as GC_PLOT_AREA_LABELS, roadLabels as GC_ROAD_LABELS, dimensionLabels as GC_DIMENSION_LABELS, plotLabels as GC_PLOT_LABELS, cars as GC_CARS } from './graceCityGeometry.js';
+import { MAP_DECOR } from './mapDecor.js';
 import { toStatus } from './plots.js';
 import { addDm, loadAd, makeApi, saveAd, fetchServerAd, pushServerAd, reclaimAdmin, loadBase, saveBase, backupLocal, AD0 } from './adminData.js';
 import { diffAd, applyDiff, isEmptyDiff, hasEdits, sameDoc, sameStamp } from './mapSync.js';
@@ -27,6 +28,15 @@ const GEOMETRIES = {
   sivagangai_farm_land: { key: 'sivagangai_farm_land', compact: true, projectId: 50, P: SF_P, G: SF_G, LB: SF_LB, DM: SF_DM, bounds: SF_BOUNDS, plotAreaLabels: SF_PLOT_AREA_LABELS, roadLabels: SF_ROAD_LABELS, dimensionLabels: SF_DIMENSION_LABELS, plotLabels: SF_PLOT_LABELS, cars: SF_CARS, carScale: 0.72, mapClass: 'grace-map', showTrees: true, show3D: true, projectName: 'Sivagangai Farm Land', layoutName: 'Valuthani layout' },
   poonchuthi_farm_land: { key: 'poonchuthi_farm_land', compact: true, projectId: 51, P: PF_P, G: PF_G, LB: PF_LB, DM: PF_DM, bounds: PF_BOUNDS, plotAreaLabels: PF_PLOT_AREA_LABELS, roadLabels: PF_ROAD_LABELS, dimensionLabels: PF_DIMENSION_LABELS, plotLabels: PF_PLOT_LABELS, cars: PF_CARS, carScale: 0.62, mapClass: 'grace-map', showTrees: true, show3D: true, projectName: 'Poonchuthi Farm Land', layoutName: 'Poonchuthi layout' },
 };
+// Older maps: moving cars on the roads, trees around the layout and the 3D view (same as Grace City),
+// keeping their own colours. Lanes and trees come from src/mapDecor.js.
+Object.entries(MAP_DECOR).forEach(([key, decor]) => {
+  const geo = GEOMETRIES[key];
+  if (!geo) return;
+  GEOMETRIES[key] = { ...geo, cars: decor.cars, carScale: decor.carScale, show3D: true, showTrees: true,
+    G: decor.trees ? { ...geo.G, trees: decor.trees } : geo.G };
+});
+
 
 function PlotMapApp({ geometry, backToProject = null }) {
   // Keep the browser/APK page title aligned with the selected map, not index.html's default.

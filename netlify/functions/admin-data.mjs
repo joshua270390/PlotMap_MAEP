@@ -141,6 +141,87 @@ export default async function handler(request) {
     if (!/^\d+$/.test(requestedProjectId)) return json({ ok: false, error: "A valid project ID is required." }, 422);
     cfg.projectId = requestedProjectId;
   }
+  // Admin Editor -> "Upload customer plot status": one Excel sheet of
+  // Plot No / Customer Name / Customer Number / Status rows for one project.
+  // Creates or updates the customer's booking row and syncs plots.status, so the
+  // Bookings page and the plot map both change. A plot already Booked/Sold for a
+  // different customer is never overwritten.
+  if (method === "POST" && body.action === "import-customers") {
+    if (!adminAuthorized) return json({ ok: false, error: "Only the Admin can upload customer plot status." }, 403);
+    const rows = Array.isArray(body.rows) ? body.rows.slice(0, 2000) : [];
+    if (!rows.length) return json({ ok: false, error: "The sheet has no customer rows." }, 422);
+    const projectFilter = new URLSearchParams({ project_id: "eq." + cfg.projectId, limit: "10000" });
+    const [plotLookup, bookingLookup] = await Promise.all([
+      db(cfg, "GET", cfg.plotsTable, new URLSearchParams({ select: "*", ...Object.fromEntries(projectFilter) }).toString()),
+      db(cfg, "GET", cfg.bookingsTable, new URLSearchParams({ select: "*", ...Object.fromEntries(projectFilter) }).toString()),
+    ]);
+    if (!plotLookup.ok) return json({ ok: false, error: "Could not load this project's plots (" + plotLookup.status + ")." }, 502);
+    if (!bookingLookup.ok) return json({ ok: false, error: "Could not load this project's bookings (" + bookingLookup.status + ")." }, 502);
+    const plots = plotLookup.data || [];
+    const bookings = bookingLookup.data || [];
+    const key = value => { let k = String(value ?? "").trim().toLowerCase().replace(/^plot[\s-]*/, "").replace(/\s+/g, ""); if (/^\d+$/.test(k)) k = String(Number(k)); return k; };
+    const phoneOf = row => normalizeIndianMobile(row.phone ?? row.phone_number ?? row.mobile ?? row.mobile_number ?? "");
+    const statusOf = value => { const v = String(value ?? "").trim().toLowerCase(); return v === "sold" || v === "sold out" ? "Sold" : v === "booked" ? "Booked" : v === "reserved" ? "Reserved" : v === "available" ? "Available" : ""; };
+    const done = [], skipped = [];
+    for (const [index, row] of rows.entries()) {
+      const label = String(row.display_plot_number ?? row.plot_number ?? "").trim();
+      const rowNo = Number(row.row) || index + 2;
+      const skip = reason => skipped.push({ row: rowNo, plot: label, reason });
+      const status = statusOf(row.status);
+      const name = String(row.customer_name ?? "").trim().slice(0, 120);
+      const phone = phoneOf(row);
+      if (!status) { skip("Status must be Sold, Booked, Reserved or Available."); continue; }
+      const matches = plots.filter(p => [p.plot_number, p.unit_number, p.plot_no, p.unit_no].some(v => key(v) === key(row.plot_number)));
+      if (!matches.length) { skip("Plot not found in this project."); continue; }
+      if (matches.length > 1) { skip("More than one plot has this number."); continue; }
+      const plot = matches[0];
+      if (status !== "Available" && !name) { skip("Customer name is empty."); continue; }
+      if (status !== "Available" && !phone) { skip("Customer number must be a 10-digit Indian mobile number."); continue; }
+      const forPlot = bookings.filter(b => String(b.plot_id) === String(plot.id));
+      const holder = forPlot.find(b => ["Booked", "Sold"].includes(String(b.status)));
+      const mine = phone ? forPlot.find(b => normalizeIndianMobile(b.phone) === phone) : null;
+      const current = String(plot.status || "Available");
+      if (status !== "Available" && holder && normalizeIndianMobile(holder.phone) !== phone) {
+        skip("Already " + holder.status + " for " + (holder.customer_name || "another customer") + "."); continue;
+      }
+      if (status === "Available") {
+        if (mine) {
+          const r = await db(cfg, "PATCH", cfg.bookingsTable, new URLSearchParams({ id: "eq." + mine.id, project_id: "eq." + cfg.projectId }).toString(), { status: "Available" });
+          if (!r.ok) { skip("Could not update the booking."); continue; }
+          mine.status = "Available";
+        }
+        const stillHeld = forPlot.some(b => b !== mine && ["Booked", "Sold"].includes(String(b.status)));
+        const stillReserved = forPlot.some(b => b !== mine && String(b.status) === "Reserved");
+        if (stillHeld) { skip("Plot is Booked/Sold for another customer; left as it is."); continue; }
+        const next = stillReserved ? "Reserved" : "Available";
+        if (next !== current) {
+          const r = await db(cfg, "PATCH", cfg.plotsTable, new URLSearchParams({ id: "eq." + plot.id, project_id: "eq." + cfg.projectId }).toString(), { status: next });
+          if (!r.ok) { skip("Could not update the plot status."); continue; }
+          plot.status = next;
+        }
+        done.push({ row: rowNo, plot: label, status: next });
+        continue;
+      }
+      if (mine) {
+        const r = await db(cfg, "PATCH", cfg.bookingsTable, new URLSearchParams({ id: "eq." + mine.id, project_id: "eq." + cfg.projectId }).toString(), { status, customer_name: name });
+        if (!r.ok) { skip("Could not update the booking."); continue; }
+        mine.status = status; mine.customer_name = name;
+      } else {
+        const r = await db(cfg, "POST", cfg.bookingsTable, "", { project_id: Number(cfg.projectId), customer_name: name, phone, plot_id: Number(plot.id), status });
+        if (!r.ok || !Array.isArray(r.data) || !r.data.length) { skip("Could not add the booking. Check the bookings table."); continue; }
+        bookings.push(r.data[0]); forPlot.push(r.data[0]);
+      }
+      const next = status;   // Booked/Sold/Reserved for this customer (another holder was skipped above)
+      if (next !== current) {
+        const r = await db(cfg, "PATCH", cfg.plotsTable, new URLSearchParams({ id: "eq." + plot.id, project_id: "eq." + cfg.projectId }).toString(), { status: next });
+        if (!r.ok) { skip("Booking saved, but the plot status could not be updated."); continue; }
+        plot.status = next;
+      }
+      done.push({ row: rowNo, plot: label, status: next });
+    }
+    return json({ ok: true, updated: done, skipped });
+  }
+
   if (method === "POST") {
     const customerName = String(body.customer_name ?? "").trim();
     const phone = normalizeIndianMobile(body.phone);

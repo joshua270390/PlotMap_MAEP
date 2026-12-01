@@ -38,3 +38,6 @@ body{margin:0}
 svg.cp-map{position:static!important;inset:auto!important;width:100%!important;height:260px!important;display:block}
 .cp-login input,.cp-pw input{width:100%;box-sizing:border-box;background:#fff;margin:0}
 @media (max-width:520px){svg.cp-map{height:220px!important}}
+
+html:has(body.customer-mode){height:auto}
+body.customer-mode{display:block;height:auto;min-height:100%;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch}

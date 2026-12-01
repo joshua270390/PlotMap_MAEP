@@ -8,6 +8,8 @@ export default function CustomerPortal() {
   const [token, setToken] = useState(() => window.localStorage.getItem(KEY) || '');
   const [me, setMe] = useState(null), [err, setErr] = useState(''), [projects, setProjects] = useState([]);
   useEffect(() => { document.title = 'My Plot | Mary Ann Elite Properties'; loadProjects().then(setProjects); }, []);
+  // The map app locks page scrolling; the portal is a normal scrolling page.
+  useEffect(() => { document.body.classList.add('customer-mode'); return () => document.body.classList.remove('customer-mode'); }, []);
   useEffect(() => {
     if (!token) return;
     fetch('/api/customer', { headers: { 'x-customer-token': token }, cache: 'no-store' })

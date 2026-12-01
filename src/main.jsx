@@ -7,7 +7,7 @@ import ProjectLandingPage from './ProjectLandingPage.jsx';
 import './style.css';
 
 const dashboardPaths = ['/dashboard', '/bookings', '/plot_lists', '/users', '/layout_landing', '/create_plots'];
-const mapRoutes = new Set(['velavan_nagar', 'saraswathi_garden', 'shanmuga_avenue', 'meenakshi_garden_phase1', 'meenakshi_garden_phase2', 'grace_city', 'sivagangai_farm_land']);
+const mapRoutes = new Set(['velavan_nagar', 'saraswathi_garden', 'shanmuga_avenue', 'meenakshi_garden_phase1', 'meenakshi_garden_phase2', 'grace_city', 'sivagangai_farm_land', 'poonchuthi_farm_land']);
 const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
 const isDashboard = dashboardPaths.includes(currentPath);
 const routeParts = currentPath.split('/').filter(Boolean);

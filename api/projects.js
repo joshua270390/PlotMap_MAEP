@@ -71,6 +71,16 @@ const PROJECTS = [
     mapKey: "sivagangai_farm_land",
     mapReady: true,
   },
+  {
+    id: "poonchuthi-farm-land",
+    slug: "poonchuthi_farm_land",
+    name: "Poonchuthi Farm Land",
+    layout: "Poonchuthi layout",
+    location: "Poonchuthi, Melur, Madurai",
+    description: "Open the Poonchuthi Farm Land interactive plot layout and view plot details.",
+    mapKey: "poonchuthi_farm_land",
+    mapReady: true,
+  },
 ];
 
 export default function handler(req, res) {

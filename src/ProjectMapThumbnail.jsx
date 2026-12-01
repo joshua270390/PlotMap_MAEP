@@ -4,6 +4,7 @@ import { P as M1P, G as M1G, bounds as M1B } from './meenakshiPhase1Geometry.js'
 import { P as M2P, G as M2G, bounds as M2B } from './meenakshiPhase2Geometry.js';
 import { P as GCP, G as GCG, bounds as GCB } from './graceCityGeometry.js';
 import { P as SFP, G as SFG, bounds as SFB } from './sivagangaiFarmGeometry.js';
+import { P as PFP, G as PFG, bounds as PFB } from './poonchuthiFarmGeometry.js';
 import './ProjectMapThumbnail.css';
 
 const layouts = {
@@ -13,6 +14,7 @@ const layouts = {
   meenakshi_garden_phase2: { P: M2P, G: M2G, bounds: M2B, labelSize: 30, lineWidth: 3 },
   grace_city: { P: GCP, G: GCG, bounds: GCB, labelSize: 30, lineWidth: 3 },
   sivagangai_farm_land: { P: SFP, G: SFG, bounds: SFB, labelSize: 30, lineWidth: 3 },
+  poonchuthi_farm_land: { P: PFP, G: PFG, bounds: PFB, labelSize: 30, lineWidth: 2 },
 };
 
 export default function ProjectMapThumbnail({ project }) {

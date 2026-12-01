@@ -69,6 +69,16 @@ const PROJECTS = [
     mapKey: "sivagangai_farm_land",
     mapReady: true,
   },
+  {
+    id: "poonchuthi-farm-land",
+    slug: "poonchuthi_farm_land",
+    name: "Poonchuthi Farm Land",
+    layout: "Poonchuthi layout",
+    location: "Poonchuthi, Melur, Madurai",
+    description: "Open the Poonchuthi Farm Land interactive plot layout and view plot details.",
+    mapKey: "poonchuthi_farm_land",
+    mapReady: true,
+  },
 ];
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
@@ -99,7 +109,8 @@ export default async function handler(request) {
       slug: row.slug, mapKey: row.geometry?.key || row.slug, mapReady: true,
       layout: row.name + " layout", geometry: row.geometry, route: row.route,
     }));
-    return json({ ok: true, projects: [...custom, ...PROJECTS] });
+    // A built-in map with the same slug replaces an older Create Plots project of that name.
+    return json({ ok: true, projects: [...custom.filter(item => !PROJECTS.some(project => project.slug === item.slug)), ...PROJECTS] });
   } catch (error) {
     console.error("[projects] Lookup failed:", error?.message || error);
     return json({ ok: true, projects: PROJECTS, warning: "Custom projects could not be loaded. Existing built-in projects remain available; check the Supabase connection." });

@@ -82,6 +82,17 @@ Notes:
 - Traced from the supplied layout image (S.No. 152/1: plots 9, 10, 12, 13, 15, 16 · 152/2: 11, 14 · 152/3: 1–8). Existing roads on the west and north-east/east sides, two 12 ft internal roads.
 - Plot areas and dimensions are not in the geometry (the image was too small to read them reliably). Add dimensions with the dimension Excel upload; areas per plot in Admin.
 
+## Poonchuthi Farm Land
+
+| Project | Route | `project_id` | Geometry | Plots |
+| --- | --- | --- | --- | --- |
+| Poonchuthi Farm Land | `/poonchuthi_farm_land` | 51 | `src/poonchuthiFarmGeometry.js` | 6 |
+
+1. Run `supabase/poonchuthi-farm-land-plots.sql` once. It removes the older Create Plots project on the same route (only if it has no bookings), then creates project 51 with plots 1–6 and their plan sq.ft.
+2. Deploy. Landing page `/poonchuthi_farm_land`, map `/poonchuthi_farm_land/layout`.
+
+Notes: traced from the plan "Plots 1–6 – individual dimensions (feet)". Plot areas are the plan's sq.ft and `LB` holds the plan's side lengths in feet. The projects API hides any Create Plots project whose slug matches a built-in map.
+
 ## Dimension Excel upload (Admin Studio)
 
 Admin Edit → **Dimension → Upload dimension Excel** (`.xlsx`, `.xls` or `.csv`). The sheet needs a plot-number column and **North, South, East, West** columns (header row can be anywhere near the top). Each value is placed just inside that side of the plot: North/South horizontal, East/West vertical. Only the plots in the sheet change: their old labels are replaced, every other dimension stays. Saved like any other Admin edit (shared map edits, Undo works). **Restore plan dimensions** brings back plan labels removed earlier, on plots that have no uploaded values. **Download blank template** gives a CSV with every plot number of the current map. Plot numbers not on the map are listed after the upload.

@@ -79,6 +79,29 @@ async function removeObject(c, path) {
     return response.ok;
   } catch { return false; }
 }
+// Same placement as the dimension Excel upload (src/dimensionImport.js): each
+// printed side length sits just inside the middle of that side of the plot.
+const DIM_SIDES = [
+  { key: "north", dir: [0, -1], rotate: 0 }, { key: "south", dir: [0, 1], rotate: 0 },
+  { key: "east", dir: [1, 0], rotate: -90 }, { key: "west", dir: [-1, 0], rotate: -90 },
+];
+function dimSidePoint(points, dir) {
+  if (points.length < 3) return null;
+  const cx = points.reduce((s, p) => s + p[0], 0) / points.length, cy = points.reduce((s, p) => s + p[1], 0) / points.length;
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+  const span = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  const inset = Math.max(4, Math.min(30, span * 0.14));
+  let best = null;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+    if (len < 1e-6) continue;
+    let nx = dy / len, ny = -dx / len; const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    if (nx * (mx - cx) + ny * (my - cy) < 0) { nx = -nx; ny = -ny; }
+    const facing = nx * dir[0] + ny * dir[1]; if (facing < 0.5) continue;
+    const score = facing * len; if (!best || score > best.score) best = { score, mx, my, nx, ny };
+  }
+  return best ? [Math.round((best.mx - best.nx * inset) * 10) / 10, Math.round((best.my - best.ny * inset) * 10) / 10] : null;
+}
 function normalizeGeometry(result) {
   const aspect = Math.max(0.5, Math.min(2.5, Number(result.aspect_ratio) || 1));
   const width = aspect >= 1 ? 2000 : Math.round(2000 * aspect);
@@ -96,6 +119,7 @@ function normalizeGeometry(result) {
   if (!plots.length) throw new Error("AI could not identify clear plot boundaries. Try a sharper PDF or image.");
   const ids = new Set();
   const plotLabels = {};
+  const LB = [];   // dimensions printed on the plan: [text, x, y, rotation]
   const P = plots.map((p, index) => {
     const label = String(p.plot_number).trim().slice(0, 20);
     if (!/^[A-Za-z0-9-]+$/.test(label) || ids.has(label)) throw new Error("AI returned duplicate or invalid plot numbers. Please upload a clearer plan.");
@@ -103,6 +127,13 @@ function normalizeGeometry(result) {
     const id = index + 1;
     plotLabels[id] = label;
     const [x,y] = Array.isArray(p.label_position) && p.label_position.length === 2 ? center([p.label_position]) : center(p.polygon);
+    const pts = pointString(p.polygon).split(" ").map(q => q.split(",").map(Number));
+    DIM_SIDES.forEach(side => {
+      const text = String(p.dimensions?.[side.key] || "").trim().slice(0, 24);
+      if (!text || text === "-" || !/\d/.test(text)) return;
+      const at = dimSidePoint(pts, side.dir);
+      if (at) LB.push([text, at[0], at[1], side.rotate]);
+    });
     return [id, x, y, pointString(p.polygon), Math.max(0, Number(p.area_sqft) || 0), false];
   });
   const paths = values => (values || []).filter(v => Array.isArray(v.polygon) && v.polygon.length >= 3 && v.polygon.length <= 100)
@@ -111,7 +142,7 @@ function normalizeGeometry(result) {
     compact: true, canvasWidth: width, canvasHeight: height, plotLabels,
     bounds: { x: 0, y: 0, width, height },
     P, G: { base: paths(result.roads), park: paths(result.parks), misc: [], dash: [], trees: [] },
-    LB: [], DM: [], plotAreaLabels: [], roadLabels: [], dimensionLabels: [],
+    LB, DM: [], plotAreaLabels: [], roadLabels: [], dimensionLabels: [],
   };
 }
 
@@ -196,7 +227,10 @@ async function analyse(c, file, options = {}) {
         plot_number: { type: "string" }, area_sqft: { type: "number" },
         confidence: { type: "number" }, label_position: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 },
         polygon: { type: "array", items: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 }, minItems: 3, maxItems: 40 },
-      }, required: ["plot_number","area_sqft","confidence","label_position","polygon"] } },
+        dimensions: { type: "object", additionalProperties: false, properties: {
+          north: { type: "string" }, south: { type: "string" }, east: { type: "string" }, west: { type: "string" },
+        }, required: ["north","south","east","west"] },
+      }, required: ["plot_number","area_sqft","confidence","label_position","polygon","dimensions"] } },
       roads: { type: "array", items: { type: "object", additionalProperties: false, properties: { polygon: { type: "array", items: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 }, minItems: 3, maxItems: 100 } }, required: ["polygon"] } },
       parks: { type: "array", items: { type: "object", additionalProperties: false, properties: { polygon: { type: "array", items: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 }, minItems: 3, maxItems: 100 } }, required: ["polygon"] } },
       aspect_ratio: { type: "number" },
@@ -213,7 +247,7 @@ async function analyse(c, file, options = {}) {
     Object.values(node).forEach(cleanSchema);
   };
   cleanSchema(claudeSchema);
-  const prompt = "You are extracting a plotted land layout drawing for a real-estate map. Return ONLY clearly visible plots. Never invent a plot, number, area, or boundary. Each polygon is the visible plot outline in clockwise order. Use the first PDF page only. Return aspect_ratio as page width divided by page height. Coordinates are normalized independently to that page/canvas: x and y from 0 to 1000, written as whole numbers (no decimals). Use the fewest vertices that trace each outline (usually 4). Neighbouring plots that share a boundary line must use exactly the same corner coordinates on that line, so the plots fit together with no gaps or overlaps. Keep straight rows straight: plots in one row share the same front and back lines. Trace each road as one polygon covering the full road strip between the plot rows (edge to edge, including where it meets other roads), and each park / open space as its own polygon. Keep notes under 60 words. If the plan spans multiple pages, explain that limitation in notes. label_position is the plot-number label center in the same coordinates. Read area_sqft only when legible; otherwise use 0. confidence is 0 to 1. Include road and park outlines only when their boundaries are clearly visible. Include EVERY numbered plot on the plan, including small, narrow, corner and suffixed plots (e.g. 4A, 12B, 134-B) and plots at the edges or bottom of the page; do not skip a plot because it is small or tight. If a plot number is readable but its outline is unclear, still include it with your best outline and a low confidence (below 0.6) and list it in notes. Omit only when the plot number itself cannot be read. Keep the geometry faithful to the source; this is a draft requiring human verification.";
+  const prompt = "You are extracting a plotted land layout drawing for a real-estate map. Return ONLY clearly visible plots. Never invent a plot, number, area, or boundary. Each polygon is the visible plot outline in clockwise order. Use the first PDF page only. Return aspect_ratio as page width divided by page height. Coordinates are normalized independently to that page/canvas: x and y from 0 to 1000, written as whole numbers (no decimals). Use the fewest vertices that trace each outline (usually 4). Neighbouring plots that share a boundary line must use exactly the same corner coordinates on that line, so the plots fit together with no gaps or overlaps. Keep straight rows straight: plots in one row share the same front and back lines. Trace each road as one polygon covering the full road strip between the plot rows (edge to edge, including where it meets other roads), and each park / open space as its own polygon. Keep notes under 60 words. If the plan spans multiple pages, explain that limitation in notes. label_position is the plot-number label center in the same coordinates. Read area_sqft only when legible; otherwise use 0. dimensions: for each plot, copy the side lengths printed on the plan for its top (north), bottom (south), right (east) and left (west) sides exactly as written, including any unit mark (e.g. 40', 12.20, 9.15m). Use an empty string for a side with no printed value. Never measure, calculate or guess a dimension. confidence is 0 to 1. Include road and park outlines only when their boundaries are clearly visible. Include EVERY numbered plot on the plan, including small, narrow, corner and suffixed plots (e.g. 4A, 12B, 134-B) and plots at the edges or bottom of the page; do not skip a plot because it is small or tight. If a plot number is readable but its outline is unclear, still include it with your best outline and a low confidence (below 0.6) and list it in notes. Omit only when the plot number itself cannot be read. Keep the geometry faithful to the source; this is a draft requiring human verification.";
   // Use Anthropic Files API so large PDF/image uploads do not inflate the Messages request body.
   // Uploaded file IDs are temporary to this analysis and are deleted in the finally block.
   const uploadedFileIds = [];

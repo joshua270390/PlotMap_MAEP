@@ -1,14 +1,7 @@
 import { useEffect, useState } from 'react';
 import './CustomerPortal.css';
-import { loadProjects, projectName, schedule, inr, fmtDate, openReceipt, receiptSummary } from './emi.js';
+import { loadProjects, projectName, schedule, inr, fmtDate, openReceipt, receiptSummary, loadLayout, unitNo } from './emi.js';
 
-// Map geometry per built-in project (loaded only when needed).
-const GEO = {
-  velavan_nagar: () => import('./data.js'), saraswathi_garden: () => import('./saraswathiGeometry.js'),
-  shanmuga_avenue: () => import('./shanmugaGeometry.js'), meenakshi_garden_phase1: () => import('./meenakshiPhase1Geometry.js'),
-  meenakshi_garden_phase2: () => import('./meenakshiPhase2Geometry.js'), grace_city: () => import('./graceCityGeometry.js'),
-  sivagangai_farm_land: () => import('./sivagangaiFarmGeometry.js'), poonchuthi_farm_land: () => import('./poonchuthiFarmGeometry.js'),
-};
 const KEY = 'maep_customer_token';
 
 export default function CustomerPortal() {
@@ -57,12 +50,15 @@ function Login({ onLogin, note }) {
 
 function PlotCard({ item, projects }) {
   const proj = projects.find(p => Number(p.id) === Number(item.project_id));
-  const name = projectName(projects, item.project_id), plotNo = item.plot?.plot_number ?? '';
+  const name = projectName(projects, item.project_id), plotId = item.plot?.plot_number ?? '';
+  const [layout, setLayout] = useState(null);
+  useEffect(() => { let off = false; if (proj) loadLayout(proj.key).then(l => !off && setLayout(l)); return () => { off = true; }; }, [proj?.key]);
+  const plotNo = layout ? unitNo(layout.labels, plotId) : '';
   const sch = item.id ? schedule(item, item.payments) : null;
   const [showAll, setShowAll] = useState(false);
   return <section className="cp-card">
-    <div className="cp-head"><div><span>{name}</span><h2>Plot {plotNo}</h2></div><span className={'cp-status ' + String(item.plot?.status || item.status || '').toLowerCase()}>{item.plot?.status || item.status}</span></div>
-    <MiniMap project={proj} plotNumber={plotNo} />
+    <div className="cp-head"><div><span>{name}</span><h2>Unit {plotNo}</h2></div><span className={'cp-status ' + String(item.plot?.status || item.status || '').toLowerCase()}>{item.plot?.status || item.status}</span></div>
+    <MiniMap geo={layout?.geo} plotId={plotId} unit={plotNo} />
     {proj?.route && <a className="cp-maplink" href={proj.route + '/layout'}>Open full layout map →</a>}
     {!sch && <p className="cp-muted">EMI details will appear here once they are set up.</p>}
     {sch && <>
@@ -86,24 +82,16 @@ function PlotCard({ item, projects }) {
 }
 
 // Small layout map with the customer's plot highlighted.
-function MiniMap({ project, plotNumber }) {
-  const [geo, setGeo] = useState(null);
-  useEffect(() => {
-    let off = false;
-    if (!project) return;
-    if (GEO[project.key]) GEO[project.key]().then(m => !off && setGeo({ P: m.P, G: m.G, bounds: m.bounds || { x: 369, y: 160, width: 2501, height: 3012 }, plotLabels: m.plotLabels || {} }));
-    else fetch('/api/projects', { cache: 'no-store' }).then(r => r.json()).then(d => { const p = (d.projects || []).find(x => x.slug === project.key); if (!off && p?.geometry?.P) setGeo({ ...p.geometry, plotLabels: p.geometry.plotLabels || {} }); }).catch(() => {});
-    return () => { off = true; };
-  }, [project?.key]);
+function MiniMap({ geo, plotId, unit }) {
   if (!geo) return <div className="cp-map cp-map-empty" />;
-  const want = String(plotNumber).trim().toLowerCase();
-  const mine = geo.P.find(r => String(r[0]).toLowerCase() === want || String(geo.plotLabels[r[0]] ?? '').toLowerCase() === want);
+  const want = String(plotId).trim().toLowerCase();
+  const mine = geo.P.find(r => String(r[0]).toLowerCase() === want);
   const b = geo.bounds;
-  return <svg className="cp-map" viewBox={`${b.x} ${b.y} ${b.width} ${b.height}`} role="img" aria-label={'Layout map with plot ' + plotNumber + ' highlighted'}>
+  return <svg className="cp-map" viewBox={`${b.x} ${b.y} ${b.width} ${b.height}`} role="img" aria-label={'Layout map with unit ' + unit + ' highlighted'}>
     {(geo.G?.base || []).map((d, i) => <path key={'r' + i} d={d} className="cp-road" />)}
     {(geo.G?.park || []).map((d, i) => <path key={'k' + i} d={d} className="cp-park" />)}
     {geo.P.map(r => <polygon key={r[0]} points={r[3]} className={r === mine ? 'cp-mine' : 'cp-plot'} />)}
-    {mine && <g><circle cx={mine[1]} cy={mine[2]} r={Math.max(b.width, b.height) * 0.035} className="cp-pulse" /><text x={mine[1]} y={mine[2]} className="cp-mine-label" fontSize={Math.max(b.width, b.height) * 0.03}>{plotNumber}</text></g>}
+    {mine && <g><circle cx={mine[1]} cy={mine[2]} r={Math.max(b.width, b.height) * 0.035} className="cp-pulse" /><text x={mine[1]} y={mine[2]} className="cp-mine-label" fontSize={Math.max(b.width, b.height) * 0.03}>{unit}</text></g>}
   </svg>;
 }
 

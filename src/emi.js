@@ -20,6 +20,39 @@ export async function loadProjects() {
   } catch { /* built-in names still work */ }
   return list;
 }
+// Map geometry per built-in project (loaded only when needed).
+const GEO = {
+  velavan_nagar: () => import('./data.js'), saraswathi_garden: () => import('./saraswathiGeometry.js'),
+  shanmuga_avenue: () => import('./shanmugaGeometry.js'), meenakshi_garden_phase1: () => import('./meenakshiPhase1Geometry.js'),
+  meenakshi_garden_phase2: () => import('./meenakshiPhase2Geometry.js'), grace_city: () => import('./graceCityGeometry.js'),
+  sivagangai_farm_land: () => import('./sivagangaiFarmGeometry.js'), poonchuthi_farm_land: () => import('./poonchuthiFarmGeometry.js'),
+};
+const layoutCache = {};
+// Geometry + unit numbers for a project. plots.plot_number is the map's plot ID;
+// the Unit number shown on the map comes from the admin's renames (map edits),
+// then the layout's own labels, then the ID itself.
+export function loadLayout(key) {
+  if (!key) return Promise.resolve({ geo: null, labels: {} });
+  if (!layoutCache[key]) layoutCache[key] = (async () => {
+    let geo = null;
+    try {
+      if (GEO[key]) { const m = await GEO[key](); geo = { key, P: m.P, G: m.G, bounds: m.bounds || { x: 369, y: 160, width: 2501, height: 3012 }, plotLabels: m.plotLabels || {} }; }
+      else {
+        const d = await (await fetch('/api/projects', { cache: 'no-store' })).json();
+        const p = (d.projects || []).find(x => x.slug === key);
+        if (p?.geometry?.P) geo = { ...p.geometry, key: p.geometry.key || p.slug, plotLabels: p.geometry.plotLabels || {} };
+      }
+    } catch { /* map stays hidden */ }
+    let edits = {};
+    try { const j = await (await fetch('/api/map-edits?project=' + encodeURIComponent(geo?.key || key), { cache: 'no-store' })).json(); edits = j?.data?.lbl || {}; } catch { /* layout labels only */ }
+    const labels = {};
+    Object.entries(geo?.plotLabels || {}).forEach(([k, v]) => { if (v != null && v !== '') labels[k] = String(v); });
+    Object.entries(edits).forEach(([k, v]) => { if (v != null && v !== '') labels[k] = String(v); });
+    return { geo, labels };
+  })();
+  return layoutCache[key];
+}
+export const unitNo = (labels, plotNumber) => { const k = String(plotNumber ?? '').trim(); return k ? (labels?.[k] ?? k) : '?'; };
 export const projectName = (projects, id) => projects.find(p => Number(p.id) === Number(id))?.name || 'Project ' + id;
 
 export const inr = v => '₹' + Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -89,7 +122,7 @@ table{width:calc(100% - 52px);margin:6px 26px 18px;border-collapse:collapse;font
 <div class="r"><div class="h"><img src="${logo}" alt=""><div><b>MARY ANN ELITE PROPERTIES</b><small>Turning Dreams into Reality · 88382 86576 · 96762 22700</small></div></div>
 <div class="t"><h1>Payment Receipt</h1><div class="no">${esc(payment.receipt_no)}<br><small>${esc(fmtDate(payment.paid_on))}</small></div></div>
 <div class="g"><div><span>Received from</span><b>${esc(plan.customer_name)}</b></div><div><span>Mobile</span><b>${esc(plan.phone)}</b></div>
-<div><span>Project</span><b>${esc(project)}</b></div><div><span>Plot No.</span><b>${esc(plotNumber)}</b></div>
+<div><span>Project</span><b>${esc(project)}</b></div><div><span>Unit No.</span><b>${esc(plotNumber)}</b></div>
 <div><span>Payment mode</span><b>${esc(payment.mode)}</b></div><div><span>Reference / UTR</span><b>${esc(payment.reference || '-')}</b></div></div>
 <div class="amt"><b>${esc(inr(payment.amount))}</b><div>${esc(amountInWords(payment.amount))}</div></div>
 <table><tr><td>Total plot value</td><td>${esc(inr(summary.total))}</td></tr><tr><td>Total paid (incl. this receipt)</td><td>${esc(inr(summary.paidUpTo))}</td></tr><tr><td>Balance</td><td>${esc(inr(summary.balanceAfter))}</td></tr>${payment.note ? `<tr><td>Note</td><td>${esc(payment.note)}</td></tr>` : ''}</table>

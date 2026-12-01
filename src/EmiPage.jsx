@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import './EmiPage.css';
-import { loadProjects, projectName, schedule, inr, fmtDate, today, openReceipt, receiptSummary, waLink } from './emi.js';
+import { loadProjects, projectName, schedule, inr, fmtDate, today, openReceipt, receiptSummary, waLink, loadLayout, unitNo } from './emi.js';
 
 // Admin: EMI plans, payments + receipts and customer logins for every Sold/Booked plot.
 export default function EmiPage({ pin }) {
   const [data, setData] = useState(null), [projects, setProjects] = useState([]), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const [units, setUnits] = useState({});
   const [tab, setTab] = useState('all'), [proj, setProj] = useState('all'), [q, setQ] = useState(''), [open, setOpen] = useState(null);
   const headers = { 'Content-Type': 'application/json', 'x-admin-pin': pin };
   const load = async () => {
@@ -27,6 +28,13 @@ export default function EmiPage({ pin }) {
     } finally { setBusy(false); }
   };
 
+  // Unit numbers (as shown on the map) for every project in the list.
+  useEffect(() => {
+    if (!data || !projects.length) return;
+    const ids = [...new Set([...data.bookings, ...data.plans].map(x => Number(x.project_id)))];
+    ids.forEach(id => { const pr = projects.find(p => Number(p.id) === id); if (pr && !units[id]) loadLayout(pr.key).then(l => setUnits(u => ({ ...u, [id]: l.labels }))); });
+  }, [data, projects]);
+
   // One row per Sold/Booked plot (booking), merged with its EMI plan.
   const rows = useMemo(() => {
     if (!data) return [];
@@ -39,15 +47,15 @@ export default function EmiPage({ pin }) {
       const pays = plan ? data.payments.filter(x => x.plan_id === plan.id) : [];
       const phone = String(plan?.phone || booking?.phone || '').replace(/\D/g, '').slice(-10);
       out.push({ k, projectId, plotId, booking, plan, pays, phone, name: plan?.customer_name || booking?.customer_name || '',
-        plot: plotById.get(String(plotId)), sch: plan ? schedule(plan, pays) : null, acc: accByPhone.get(phone) });
+        plot: plotById.get(String(plotId)), unit: unitNo(units[Number(projectId)], plotById.get(String(plotId))?.plot_number), sch: plan ? schedule(plan, pays) : null, acc: accByPhone.get(phone) });
     };
     data.bookings.forEach(b => add(b.project_id, b.plot_id, b, planByPlot.get(b.project_id + ':' + b.plot_id)));
     data.plans.forEach(p => add(p.project_id, p.plot_id, null, p));
     return out;
-  }, [data]);
+  }, [data, units]);
   const in7 = (() => { const d = new Date(); d.setDate(d.getDate() + 7); return d.toISOString().slice(0, 10); })();
   const shown = rows.filter(r => (proj === 'all' || String(r.projectId) === proj)
-    && (!q || [r.name, r.phone, r.plot?.plot_number].some(v => String(v || '').toLowerCase().includes(q.toLowerCase())))
+    && (!q || [r.name, r.phone, r.unit].some(v => String(v || '').toLowerCase().includes(q.toLowerCase())))
     && (tab === 'all' || (tab === 'noplan' && !r.plan) || (tab === 'due' && r.sch && (r.sch.overdue.length || (r.sch.next && r.sch.next.due <= in7)))))
     .sort((a, b) => tab === 'due' ? String(a.sch?.next?.due || '9').localeCompare(String(b.sch?.next?.due || '9')) : 0);
   const month = today().slice(0, 7);
@@ -80,11 +88,11 @@ export default function EmiPage({ pin }) {
     </div>
     {!data && !err && <p className="emi-empty">Loading…</p>}
     {data && <div className="emi-table-wrap"><table className="emi-table">
-      <thead><tr><th>Customer</th><th>Project · Plot</th><th>EMI plan</th><th>Paid / Balance</th><th>Next due</th><th>Login</th><th /></tr></thead>
+      <thead><tr><th>Customer</th><th>Project · Unit</th><th>EMI plan</th><th>Paid / Balance</th><th>Next due</th><th>Login</th><th /></tr></thead>
       <tbody>
         {shown.map(r => <tr key={r.k}>
           <td><b>{r.name || '—'}</b><small>{r.phone}</small></td>
-          <td>{projectName(projects, r.projectId)}<small>Plot {r.plot?.plot_number ?? '?'}{r.booking ? ' · ' + r.booking.status : ''}</small></td>
+          <td>{projectName(projects, r.projectId)}<small>Unit {r.unit}{r.booking ? ' · ' + r.booking.status : ''}</small></td>
           <td>{r.plan ? <>{inr(r.plan.emi_amount)} × {r.plan.months}<small>Total {inr(r.plan.total_amount)}</small></> : <span className="emi-muted">No plan</span>}</td>
           <td>{r.sch ? <>{inr(r.sch.paid)}<small>Bal {inr(r.sch.balance)}</small></> : '—'}</td>
           <td>{r.sch ? (r.sch.overdue.length ? <span className="emi-badge emi-bad">{r.sch.overdue.length} overdue</span> : r.sch.next ? <>{fmtDate(r.sch.next.due)}<small>{inr(r.sch.next.amount - r.sch.next.paid)}</small></> : <span className="emi-badge emi-ok">Completed</span>) : '—'}</td>
@@ -107,7 +115,7 @@ function EmiDrawer({ row, projects, busy, post, onClose }) {
   }));
   const [pay, setPay] = useState({ amount: p?.emi_amount || '', paid_on: today(), mode: 'UPI', reference: '', note: '' });
   const [msg, setMsg] = useState(null), [login, setLogin] = useState(null), [editPlan, setEditPlan] = useState(!p);
-  const proj = projectName(projects, row.projectId), plotNo = row.plot?.plot_number ?? '?';
+  const proj = projectName(projects, row.projectId), plotNo = row.unit;
   const set = k => e => setF(v => ({ ...v, [k]: e.target.value }));
   const autoEmi = () => { const t = Number(f.total_amount) - Number(f.advance_amount || 0), m = Number(f.months); if (t > 0 && m > 0) setF(v => ({ ...v, emi_amount: String(Math.ceil(t / m)) })); };
   const run = async (fn, ok) => { setMsg(null); try { const d = await fn(); setMsg({ ok: true, t: typeof ok === 'function' ? ok(d) : ok }); return d; } catch (e) { setMsg({ ok: false, t: e.message }); } };
@@ -123,7 +131,7 @@ function EmiDrawer({ row, projects, busy, post, onClose }) {
   const sch = row.sch;
   return <div className="emi-drawer-bg" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
     <aside className="emi-drawer" role="dialog" aria-label="EMI details">
-      <header><div><h2>{row.name || 'Customer'}</h2><p>{proj} · Plot {plotNo} · {row.phone}</p></div><button className="emi-x" onClick={onClose} aria-label="Close">×</button></header>
+      <header><div><h2>{row.name || 'Customer'}</h2><p>{proj} · Unit {plotNo} · {row.phone}</p></div><button className="emi-x" onClick={onClose} aria-label="Close">×</button></header>
       {msg && <div className={'emi-msg ' + (msg.ok ? 'ok' : 'bad')}>{msg.t}</div>}
 
       {sch && !editPlan && <section className="emi-sum">
@@ -163,7 +171,7 @@ function EmiDrawer({ row, projects, busy, post, onClose }) {
           <div><b>{inr(x.amount)}</b> · {fmtDate(x.paid_on)} · {x.mode}<small>{x.receipt_no}{x.reference ? ' · ' + x.reference : ''}</small></div>
           <div className="emi-pay-btns">
             <button className="emi-btn" onClick={() => openReceipt({ payment: x, plan: p, plotNumber: plotNo, project: proj, summary: receiptSummary(p, row.pays, x) })}>Receipt</button>
-            <a className="emi-btn wa" target="_blank" rel="noreferrer" href={waLink(p.phone, `Dear ${p.customer_name}, we have received ${inr(x.amount)} on ${fmtDate(x.paid_on)} for ${proj} Plot ${plotNo}. Receipt no. ${x.receipt_no}. Download your receipt: ${portal}\n- Mary Ann Elite Properties`)}>WhatsApp</a>
+            <a className="emi-btn wa" target="_blank" rel="noreferrer" href={waLink(p.phone, `Dear ${p.customer_name}, we have received ${inr(x.amount)} on ${fmtDate(x.paid_on)} for ${proj} Unit ${plotNo}. Receipt no. ${x.receipt_no}. Download your receipt: ${portal}\n- Mary Ann Elite Properties`)}>WhatsApp</a>
             <button className="emi-btn ghost" onClick={() => { if (window.confirm('Delete this payment? Receipt ' + x.receipt_no + ' will be removed (the number is not reused).')) run(() => post({ action: 'delete-payment', id: x.id }), 'Payment deleted.'); }}>Delete</button>
           </div>
         </div>)}
@@ -172,7 +180,7 @@ function EmiDrawer({ row, projects, busy, post, onClose }) {
       {sch && <section className="emi-card"><h3>EMI schedule</h3>
         {sch.advanceDue > 0 && <p className="emi-muted">Advance still due: {inr(sch.advanceDue)}</p>}
         <div className="emi-sched">{sch.rows.map(s => <div key={s.no} className={'s-' + s.status.replace(' ', '').toLowerCase()}><span>#{s.no}</span><span>{fmtDate(s.due)}</span><span>{inr(s.amount)}</span><span>{s.status}</span></div>)}</div>
-        {sch.next && <a className="emi-btn wa" target="_blank" rel="noreferrer" href={waLink(p.phone, `Dear ${p.customer_name}, gentle reminder: your EMI of ${inr(sch.next.amount - sch.next.paid)} for ${proj} Plot ${plotNo} is due on ${fmtDate(sch.next.due)}.${sch.overdue.length ? ' Overdue amount: ' + inr(sch.overdueAmount) + '.' : ''} View your EMI details: ${portal}\n- Mary Ann Elite Properties`)}>Send reminder on WhatsApp</a>}
+        {sch.next && <a className="emi-btn wa" target="_blank" rel="noreferrer" href={waLink(p.phone, `Dear ${p.customer_name}, gentle reminder: your EMI of ${inr(sch.next.amount - sch.next.paid)} for ${proj} Unit ${plotNo} is due on ${fmtDate(sch.next.due)}.${sch.overdue.length ? ' Overdue amount: ' + inr(sch.overdueAmount) + '.' : ''} View your EMI details: ${portal}\n- Mary Ann Elite Properties`)}>Send reminder on WhatsApp</a>}
       </section>}
 
       <section className="emi-card"><h3>Customer login</h3>

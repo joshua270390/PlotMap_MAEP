@@ -28,13 +28,13 @@ const GEOMETRIES = {
   sivagangai_farm_land: { key: 'sivagangai_farm_land', compact: true, projectId: 50, P: SF_P, G: SF_G, LB: SF_LB, DM: SF_DM, bounds: SF_BOUNDS, plotAreaLabels: SF_PLOT_AREA_LABELS, roadLabels: SF_ROAD_LABELS, dimensionLabels: SF_DIMENSION_LABELS, plotLabels: SF_PLOT_LABELS, cars: SF_CARS, carScale: 0.72, mapClass: 'grace-map', showTrees: true, show3D: true, projectName: 'Sivagangai Farm Land', layoutName: 'Valuthani layout' },
   poonchuthi_farm_land: { key: 'poonchuthi_farm_land', compact: true, projectId: 51, P: PF_P, G: PF_G, LB: PF_LB, DM: PF_DM, bounds: PF_BOUNDS, plotAreaLabels: PF_PLOT_AREA_LABELS, roadLabels: PF_ROAD_LABELS, dimensionLabels: PF_DIMENSION_LABELS, plotLabels: PF_PLOT_LABELS, cars: PF_CARS, carScale: 0.62, mapClass: 'grace-map', showTrees: true, show3D: true, projectName: 'Poonchuthi Farm Land', layoutName: 'Poonchuthi layout' },
 };
-// Older maps: moving cars on the roads, trees around the layout and the 3D view (same as Grace City),
+// Older maps: moving cars and centre dashes on the roads, trees around the layout and the 3D view (same as Grace City),
 // keeping their own colours. Lanes and trees come from src/mapDecor.js.
 Object.entries(MAP_DECOR).forEach(([key, decor]) => {
   const geo = GEOMETRIES[key];
   if (!geo) return;
   GEOMETRIES[key] = { ...geo, cars: decor.cars, carScale: decor.carScale, show3D: true, showTrees: true,
-    G: decor.trees ? { ...geo.G, trees: decor.trees } : geo.G };
+    G: { ...geo.G, ...(decor.trees ? { trees: decor.trees } : {}), ...(decor.dash && !(geo.G.dash || []).length ? { dash: decor.dash } : {}) } };
 });
 
 

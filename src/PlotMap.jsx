@@ -95,18 +95,26 @@ const EnquiryPins = memo(({ P, enquiries, ax }) => {
     if (!plot) return null;
     const points = plot[3].split(' ').map(pair => pair.split(',').map(Number));
     const topRight = points.reduce((best, point) => point[0] - point[1] > best[0] - best[1] ? point : best, points[0]);
-    const x = topRight[0];
-    const y = topRight[1] - 31;
+    const x = topRight[0] - 18;
+    const y = topRight[1] + 34;
     const names = (item.names || []).filter(Boolean);
     if (!names.length) return null;
-    return <g key={String(item.plotNumber)} data-enquiry-pin="true" className="enquiry-map-pin" transform={`translate(${x} ${y}) rotate(16)`}>
+    return <g key={String(item.plotNumber)} data-enquiry-pin="true" className="enquiry-map-pin" transform={`translate(${x} ${y}) rotate(22)`}>
       <title>{`Enquiry for Unit ${item.plotNumber}: ${names.join(', ')}`}</title>
-      <path d="M0 -38 C-21 -38 -31 -24 -31 -9 C-31 8 0 31 0 31 C0 31 31 8 31 -9 C31 -24 21 -38 0 -38Z" />
-      <circle cx="0" cy="-10" r="10" />
-      <path className="enquiry-pin-spark" d="M-4 -10h8M0 -14v8" />
+      <ellipse className="pin-shadow" cx="3" cy="0.5" rx="5" ry="1.6" />
+      <line className="pin-needle" x1="0" y1="0" x2="0" y2="-15" />
+      <ellipse className="pin-collar" cx="0" cy="-15.5" rx="9" ry="3.6" />
+      <path className="pin-body" d="M-4.2 -16 L-3 -28 L3 -28 L4.2 -16 Z" />
+      <ellipse className="pin-cap" cx="0" cy="-29" rx="7.6" ry="3.8" />
+      <ellipse className="pin-shine" cx="-2.6" cy="-30" rx="2.6" ry="1.1" />
     </g>;
   });
-  return <g className="admin-enquiry-pins" aria-label="Customer enquiry pins">{pins}</g>;
+  return <g className="admin-enquiry-pins" aria-label="Customer enquiry pins">
+    <defs>
+      <linearGradient id="pinRed" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="#6ea8ff" /><stop offset=".45" stopColor="#2563eb" /><stop offset="1" stopColor="#173a8a" /></linearGradient>
+    </defs>
+    {pins}
+  </g>;
 });
 
 const PlotNumbers = memo(({ P, status, filt, ax, ts = {} }) => (

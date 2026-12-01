@@ -78,7 +78,8 @@ export function createScene3D(host, { geometry, lbl, onPick }) {
       const pts = parsePoints(row[3]); const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
       const w = (Math.max(...xs) - Math.min(...xs)) / S, h = (Math.max(...ys) - Math.min(...ys)) / S, t = String(lbl(row[0]));
       const vert = h > w * 1.25, len = vert ? h : w, thick = vert ? w : h;
-      const fs = Math.max(5, Math.min(thick * 0.55, len / (t.length * 0.62 + 0.4), 12)) * K;
+      // Small plots keep the 12-unit cap; big farm plots get numbers that scale with the plot.
+      const fs = Math.max(5, Math.min(thick * 0.55, len / (t.length * 0.62 + 0.4), Math.max(12, thick * 0.2))) * K;
       x.save(); x.translate((row[1] - b.x) / S * K, (row[2] - b.y) / S * K); if (vert) x.rotate(-Math.PI / 2);
       x.font = `700 ${fs}px Arial, sans-serif`; x.fillStyle = night ? 'rgba(240,248,255,.92)' : 'rgba(20,40,25,.8)'; x.fillText(t, 0, 0); x.restore();
     });

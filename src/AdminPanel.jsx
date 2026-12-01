@@ -300,18 +300,23 @@ export default function AdminPanel({ panel, setPanel, ax, setAd, sel, selD, cv, 
         groups.get(target.projectId).rows.push({ row: r.row, plot_number: toInventoryNumber(target.geometry, r.plot), display_plot_number: r.plot, customer_name: r.customer_name, phone: r.phone, status: r.status });
       });
       const lines = [], problems = [];
-      for (const { target, rows: list } of groups.values()) {
-        const res = await fetch('/api/admin-data', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-admin-pin': authPin },
-          body: JSON.stringify({ action: 'import-customers', project_id: target.projectId, rows: list }),
-          signal: AbortSignal.timeout(120000),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) { problems.push(target.name + ': ' + (data.error || 'upload failed')); continue; }
-        lines.push(target.name + ': ' + data.updated.length + ' updated' + (data.skipped.length ? ', ' + data.skipped.length + ' skipped' : ''));
-        data.skipped.slice(0, 8).forEach(x => problems.push(target.name + ' row ' + x.row + ' (plot ' + x.plot + '): ' + x.reason));
-        if (data.skipped.length > 8) problems.push('…and ' + (data.skipped.length - 8) + ' more skipped rows in ' + target.name);
+      for (const { target, rows: all } of groups.values()) {
+        let updated = 0; const skippedRows = []; let failed = '';
+        for (let i = 0; i < all.length; i += 100) {             // small batches stay inside the server time limit
+          const res = await fetch('/api/admin-data', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-admin-pin': authPin },
+            body: JSON.stringify({ action: 'import-customers', project_id: target.projectId, rows: all.slice(i, i + 100) }),
+            signal: AbortSignal.timeout(60000),
+          }).catch(err => ({ ok: false, status: 0, json: async () => ({ error: err.name === 'TimeoutError' ? 'the server took too long' : 'network error' }) }));
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) { failed = data.error || ('server error ' + res.status); break; }
+          updated += data.updated.length; skippedRows.push(...data.skipped);
+        }
+        if (failed) problems.push(target.name + ': upload stopped (' + failed + '). Rows already sent are saved; upload the same sheet again to finish.');
+        lines.push(target.name + ': ' + updated + ' updated' + (skippedRows.length ? ', ' + skippedRows.length + ' skipped' : ''));
+        skippedRows.slice(0, 8).forEach(x => problems.push(target.name + ' row ' + x.row + ' (plot ' + x.plot + '): ' + x.reason));
+        if (skippedRows.length > 8) problems.push('…and ' + (skippedRows.length - 8) + ' more skipped rows in ' + target.name);
       }
       if (unknown.length) problems.push(unknown.length + ' row(s) skipped: project name not found (' + [...new Set(unknown.map(r => r.project))].slice(0, 3).join(', ') + ').');
       window.dispatchEvent(new Event('maep-plots-changed'));

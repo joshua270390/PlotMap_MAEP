@@ -162,7 +162,10 @@ export default async function handler(request) {
     const key = value => { let k = String(value ?? "").trim().toLowerCase().replace(/^plot[\s-]*/, "").replace(/\s+/g, ""); if (/^\d+$/.test(k)) k = String(Number(k)); return k; };
     const phoneOf = row => normalizeIndianMobile(row.phone ?? row.phone_number ?? row.mobile ?? row.mobile_number ?? "");
     const statusOf = value => { const v = String(value ?? "").trim().toLowerCase(); return v === "sold" || v === "sold out" ? "Sold" : v === "booked" ? "Booked" : v === "reserved" ? "Reserved" : v === "available" ? "Available" : ""; };
+    // Plan every row in memory first, then write in a few batched requests:
+    // a sync Netlify function has ~10 s, so one request per row timed out on big sheets.
     const done = [], skipped = [];
+    const inserts = [], patches = [], plotNext = new Map();   // plot.id -> { status, rows }
     for (const [index, row] of rows.entries()) {
       const label = String(row.display_plot_number ?? row.plot_number ?? "").trim();
       const rowNo = Number(row.row) || index + 2;
@@ -178,46 +181,50 @@ export default async function handler(request) {
       if (status !== "Available" && !name) { skip("Customer name is empty."); continue; }
       if (status !== "Available" && !phone) { skip("Customer number must be a 10-digit Indian mobile number."); continue; }
       const forPlot = bookings.filter(b => String(b.plot_id) === String(plot.id));
-      const holder = forPlot.find(b => ["Booked", "Sold"].includes(String(b.status)));
       const mine = phone ? forPlot.find(b => normalizeIndianMobile(b.phone) === phone) : null;
-      const current = String(plot.status || "Available");
-      if (status !== "Available" && holder && normalizeIndianMobile(holder.phone) !== phone) {
-        skip("Already " + holder.status + " for " + (holder.customer_name || "another customer") + "."); continue;
-      }
+      const holder = forPlot.find(b => ["Booked", "Sold"].includes(String(b.status)));
+      if (status !== "Available" && holder && holder !== mine) { skip("Already " + holder.status + " for " + (holder.customer_name || "another customer") + "."); continue; }
+      let next = status;
       if (status === "Available") {
-        if (mine) {
-          const r = await db(cfg, "PATCH", cfg.bookingsTable, new URLSearchParams({ id: "eq." + mine.id, project_id: "eq." + cfg.projectId }).toString(), { status: "Available" });
-          if (!r.ok) { skip("Could not update the booking."); continue; }
-          mine.status = "Available";
-        }
-        const stillHeld = forPlot.some(b => b !== mine && ["Booked", "Sold"].includes(String(b.status)));
-        const stillReserved = forPlot.some(b => b !== mine && String(b.status) === "Reserved");
-        if (stillHeld) { skip("Plot is Booked/Sold for another customer; left as it is."); continue; }
-        const next = stillReserved ? "Reserved" : "Available";
-        if (next !== current) {
-          const r = await db(cfg, "PATCH", cfg.plotsTable, new URLSearchParams({ id: "eq." + plot.id, project_id: "eq." + cfg.projectId }).toString(), { status: next });
-          if (!r.ok) { skip("Could not update the plot status."); continue; }
-          plot.status = next;
-        }
-        done.push({ row: rowNo, plot: label, status: next });
-        continue;
-      }
-      if (mine) {
-        const r = await db(cfg, "PATCH", cfg.bookingsTable, new URLSearchParams({ id: "eq." + mine.id, project_id: "eq." + cfg.projectId }).toString(), { status, customer_name: name });
-        if (!r.ok) { skip("Could not update the booking."); continue; }
-        mine.status = status; mine.customer_name = name;
+        if (mine) { patches.push({ id: mine.id, fields: { status: "Available" } }); mine.status = "Available"; }
+        if (forPlot.some(b => b !== mine && ["Booked", "Sold"].includes(String(b.status)))) { skip("Plot is Booked/Sold for another customer; left as it is."); continue; }
+        next = forPlot.some(b => b !== mine && String(b.status) === "Reserved") ? "Reserved" : "Available";
+      } else if (mine) {
+        patches.push({ id: mine.id, fields: { status, customer_name: name } }); mine.status = status; mine.customer_name = name;
       } else {
-        const r = await db(cfg, "POST", cfg.bookingsTable, "", { project_id: Number(cfg.projectId), customer_name: name, phone, plot_id: Number(plot.id), status });
-        if (!r.ok || !Array.isArray(r.data) || !r.data.length) { skip("Could not add the booking. Check the bookings table."); continue; }
-        bookings.push(r.data[0]); forPlot.push(r.data[0]);
+        const rec = { project_id: Number(cfg.projectId), customer_name: name, phone, plot_id: Number(plot.id), status };
+        inserts.push({ rec, rowNo, label }); bookings.push({ ...rec, id: "new" + inserts.length });
       }
-      const next = status;   // Booked/Sold/Reserved for this customer (another holder was skipped above)
-      if (next !== current) {
-        const r = await db(cfg, "PATCH", cfg.plotsTable, new URLSearchParams({ id: "eq." + plot.id, project_id: "eq." + cfg.projectId }).toString(), { status: next });
-        if (!r.ok) { skip("Booking saved, but the plot status could not be updated."); continue; }
+      if (next !== String(plot.status || "Available")) {
+        if (!plotNext.has(plot.id)) plotNext.set(plot.id, { status: next, rows: [] });
+        const entry = plotNext.get(plot.id); entry.status = next; entry.rows.push({ rowNo, label });
         plot.status = next;
       }
       done.push({ row: rowNo, plot: label, status: next });
+    }
+    const failRows = (list, reason) => list.forEach(r => {
+      const i = done.findIndex(d => d.row === r.rowNo); if (i >= 0) done.splice(i, 1);
+      skipped.push({ row: r.rowNo, plot: r.label, reason });
+    });
+    // 1) new bookings: one request (in chunks of 200)
+    for (let i = 0; i < inserts.length; i += 200) {
+      const chunk = inserts.slice(i, i + 200);
+      const r = await db(cfg, "POST", cfg.bookingsTable, "", chunk.map(c => c.rec));
+      if (!r.ok) { console.error("[admin-data] Bulk booking insert failed:", r.status, r.error); failRows(chunk, "Could not add the booking. Check the bookings table."); }
+    }
+    // 2) changed bookings: a few at a time in parallel
+    for (let i = 0; i < patches.length; i += 10) {
+      await Promise.all(patches.slice(i, i + 10).map(p => db(cfg, "PATCH", cfg.bookingsTable, new URLSearchParams({ id: "eq." + p.id, project_id: "eq." + cfg.projectId }).toString(), p.fields)));
+    }
+    // 3) plot statuses: one request per target status
+    const byStatus = new Map();
+    plotNext.forEach((v, id) => { if (!byStatus.has(v.status)) byStatus.set(v.status, []); byStatus.get(v.status).push({ id, rows: v.rows }); });
+    for (const [st, list] of byStatus) {
+      for (let i = 0; i < list.length; i += 150) {
+        const chunk = list.slice(i, i + 150);
+        const r = await db(cfg, "PATCH", cfg.plotsTable, new URLSearchParams({ project_id: "eq." + cfg.projectId, id: "in.(" + chunk.map(c => c.id).join(",") + ")" }).toString(), { status: st });
+        if (!r.ok) { console.error("[admin-data] Bulk plot status update failed:", r.status, r.error); failRows(chunk.flatMap(c => c.rows), "Booking saved, but the plot status could not be updated."); }
+      }
     }
     return json({ ok: true, updated: done, skipped });
   }

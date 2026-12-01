@@ -4,6 +4,7 @@ import { AD0, delDm, revertPlot, setDm, setPlot } from './adminData.js';
 import { cents } from './plots.js';
 import { normalizeIndianMobile, INDIAN_MOBILE_ERROR } from './validation.js';
 import { readDimensionFile, placeDimensions, applyDimensions, restorePlanDimensions } from './dimensionImport.js';
+import { readCustomerFile, loadProjectIndex, matchProject, toInventoryNumber } from './customerImport.js';
 
 const num = v => parseFloat(v);
 
@@ -278,8 +279,47 @@ function DmEditor({ k, ax, setAd, onGone }) {
   );
 }
 
-export default function AdminPanel({ panel, setPanel, ax, setAd, sel, selD, cv, addMode, setAddMode, clearSel, status, setStatus, onAdminAuth, onAdminExit, initialAdminPin = '', employeeSession = false, employeeToken = '' }) {
+export default function AdminPanel({ panel, setPanel, ax, setAd, sel, selD, cv, addMode, setAddMode, clearSel, status, setStatus, onAdminAuth, onAdminExit, initialAdminPin = '', employeeSession = false, employeeToken = '', allGeometries = null }) {
   const geometry = ax.geometry;
+  const custFile = useRef(null);
+  const [custBusy, setCustBusy] = useState(false), [custNote, setCustNote] = useState(null);
+  // Upload customer plot status: Excel rows -> bookings + plot status, for this or any listed project.
+  const importCustomers = async e => {
+    const file = e.target.files?.[0]; e.target.value = '';
+    if (!file) return;
+    setCustBusy(true); setCustNote(null);
+    try {
+      const rows = await readCustomerFile(file);
+      const index = await loadProjectIndex(allGeometries || { [geometry?.key || 'current']: geometry });
+      const here = index.find(p => p.projectId === geometry?.projectId) || { projectId: geometry?.projectId || 1, name: geometry?.projectName || 'this project', geometry };
+      const groups = new Map(), unknown = [];
+      rows.forEach(r => {
+        const target = r.project ? matchProject(index, r.project) : here;
+        if (!target) { unknown.push(r); return; }
+        if (!groups.has(target.projectId)) groups.set(target.projectId, { target, rows: [] });
+        groups.get(target.projectId).rows.push({ row: r.row, plot_number: toInventoryNumber(target.geometry, r.plot), display_plot_number: r.plot, customer_name: r.customer_name, phone: r.phone, status: r.status });
+      });
+      const lines = [], problems = [];
+      for (const { target, rows: list } of groups.values()) {
+        const res = await fetch('/api/admin-data', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-admin-pin': authPin },
+          body: JSON.stringify({ action: 'import-customers', project_id: target.projectId, rows: list }),
+          signal: AbortSignal.timeout(120000),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) { problems.push(target.name + ': ' + (data.error || 'upload failed')); continue; }
+        lines.push(target.name + ': ' + data.updated.length + ' updated' + (data.skipped.length ? ', ' + data.skipped.length + ' skipped' : ''));
+        data.skipped.slice(0, 8).forEach(x => problems.push(target.name + ' row ' + x.row + ' (plot ' + x.plot + '): ' + x.reason));
+        if (data.skipped.length > 8) problems.push('…and ' + (data.skipped.length - 8) + ' more skipped rows in ' + target.name);
+      }
+      if (unknown.length) problems.push(unknown.length + ' row(s) skipped: project name not found (' + [...new Set(unknown.map(r => r.project))].slice(0, 3).join(', ') + ').');
+      window.dispatchEvent(new Event('maep-plots-changed'));
+      setCustNote({ ok: !problems.length, t: [lines.join(' · ') || 'Nothing was updated.', ...problems].join('\n') });
+    } catch (err) {
+      setCustNote({ ok: false, t: err.message || 'Could not read the file.' });
+    } finally { setCustBusy(false); }
+  };
   const [pin, setPin] = useState(''), [authPin, setAuthPin] = useState(''), [pm, setPm] = useState(''), [note, setNote] = useState(null), [rst, setRst] = useState(false), [authBusy, setAuthBusy] = useState(false);
   const [rate, setRate] = useState(ax.ad.rate || '');
   const [isClosing, setIsClosing] = useState(false);
@@ -484,6 +524,16 @@ export default function AdminPanel({ panel, setPanel, ax, setAd, sel, selD, cv, 
                   onBlur={() => setAd(ad => ({ ...ad, rate: Math.max(0, num(rate) || 0) }))} /></div>
               </label>
             </div>
+            {!employeeSession && <><div className="sec">Customer plot status</div>
+            <div className="card">
+              <button className="tool" type="button" disabled={custBusy || !authPin} onClick={() => custFile.current.click()}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14" /></svg>{custBusy ? 'Updating…' : 'Upload customer plot status'}
+              </button>
+              <input type="file" ref={custFile} accept=".xlsx,.xls,.csv" hidden onChange={importCustomers} />
+              <p className={'hint' + (custNote?.ok ? ' ok' : '')} style={{ whiteSpace: 'pre-line', ...(custNote && !custNote.ok ? { color: 'var(--sd)' } : {}) }}>
+                {custNote ? custNote.t : 'Columns: Project Name (optional), Plot No, Customer Name, Customer Number, Status (Sold, Booked, Reserved or Available). Rows without a project name go to this project. Updates the Bookings page and the plot map. A plot already Booked/Sold for another customer is left as it is.'}
+              </p>
+            </div></>}
             <div className="sec">Dimension</div>
             <div className="card">
               <button className="tool" type="button" disabled={dimBusy} onClick={() => dimFile.current.click()}>

@@ -148,7 +148,8 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
   const dimsKey = 'plotmap-dims-hidden:' + (geometry?.key || 'velavan_nagar');
   const [dimsHidden, setDimsHidden] = useState(() => { try { return window.localStorage.getItem(dimsKey) === '1'; } catch { return false; } });
   const toggleDims = () => setDimsHidden(v => { const n = !v; try { window.localStorage.setItem(dimsKey, n ? '1' : '0'); } catch { /* storage off */ } return n; });
-  const hasDims = ax.dmList().length > 0 || (!geometry?.compact && (geometry?.LB || []).length > 0);
+  // Grace-style maps (3D enabled) always show the button, even before any dimensions are uploaded.
+  const hasDims = ax.dmList().length > 0 || (!geometry?.compact && (geometry?.LB || []).length > 0) || !!geometry?.show3D;
   const { P, G, LB, bounds, plotAreaLabels = [], roadLabels = [], dimensionLabels = [] } = geometry || { P: V_P, G: V_G, LB: V_LB, bounds: { x: 369, y: 160, width: 2501, height: 3012 } };
   const vpRef = useRef(null), stageRef = useRef(null), ovRef = useRef(null), topRef = useRef(null), tipRef = useRef(null), qRef = useRef(null);
   const view = useRef({}), cb = useRef({});

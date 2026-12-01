@@ -6,13 +6,14 @@ import { P as SHANMUGA_P } from './shanmugaGeometry.js';
 import { P as MEENAKSHI_PHASE1_P } from './meenakshiPhase1Geometry.js';
 import { P as MEENAKSHI_PHASE2_P } from './meenakshiPhase2Geometry.js';
 import { P as GRACE_CITY_P } from './graceCityGeometry.js';
+import { P as SIVAGANGAI_FARM_P } from './sivagangaiFarmGeometry.js';
 import ProjectMapThumbnail from './ProjectMapThumbnail.jsx';
 import LayoutLandingEditor from './LayoutLandingEditor.jsx';
 import CreatePlotsPage from './CreatePlotsPage.jsx';
 import { normalizeIndianMobile, INDIAN_MOBILE_ERROR } from './validation.js';
 
-const PROJECT_IDS = { velavan_nagar: 1, saraswathi_garden: 3, shanmuga_avenue: 2, meenakshi_garden_phase1: 4, meenakshi_garden_phase2: 5, grace_city: 6 };
-const PROJECT_NAMES = { 1: 'Velavan Nagar', 3: 'Saraswathi Garden', 2: 'Shanmuga Avenue', 4: 'Meenakshi Garden Phase 1', 5: 'Meenakshi Garden Phase 2', 6: 'Grace City' };
+const PROJECT_IDS = { velavan_nagar: 1, saraswathi_garden: 3, shanmuga_avenue: 2, meenakshi_garden_phase1: 4, meenakshi_garden_phase2: 5, grace_city: 6, sivagangai_farm_land: 50 };
+const PROJECT_NAMES = { 1: 'Velavan Nagar', 3: 'Saraswathi Garden', 2: 'Shanmuga Avenue', 4: 'Meenakshi Garden Phase 1', 5: 'Meenakshi Garden Phase 2', 6: 'Grace City', 50: 'Sivagangai Farm Land' };
 const DASHBOARD_GEOMETRY_PLOTS = {
   velavan_nagar: P,
   saraswathi_garden: SARASWATHI_P,
@@ -20,6 +21,7 @@ const DASHBOARD_GEOMETRY_PLOTS = {
   meenakshi_garden_phase1: MEENAKSHI_PHASE1_P,
   meenakshi_garden_phase2: MEENAKSHI_PHASE2_P,
   grace_city: GRACE_CITY_P,
+  sivagangai_farm_land: SIVAGANGAI_FARM_P,
 };
 const STATUSES = [
   { value: 'Available', label: 'Availability' },
@@ -493,7 +495,7 @@ export default function Dashboard() {
             <>
               {page === 'users' ? <EmployeeUsersPage pin={pin} employees={employees} setEmployees={setEmployees} employeeForm={employeeForm} setEmployeeForm={setEmployeeForm} employeeDelete={employeeDelete} setEmployeeDelete={setEmployeeDelete} setError={setError} setNotice={setNotice} /> : page === 'dashboard' ? (
                 <>
-                  <div className="dashboard-welcome"><div><h2>{dashboardProjectFilter === 'all' ? 'All Projects' : (PROJECT_NAMES[PROJECT_IDS[dashboardProjectFilter]] || 'Selected Project')}</h2></div><div className="dashboard-welcome-actions"><label className="dashboard-project-filter"><span>Project</span><select value={dashboardProjectFilter} onChange={e => setDashboardProjectFilter(e.target.value)} aria-label="Filter dashboard by project"><option value="all">All Projects</option><option value="velavan_nagar">Velavan Nagar</option><option value="saraswathi_garden">Saraswathi Garden</option><option value="shanmuga_avenue">Shanmuga Avenue</option><option value="meenakshi_garden_phase1">Meenakshi Garden Phase 1</option><option value="meenakshi_garden_phase2">Meenakshi Garden Phase 2</option><option value="grace_city">Grace City</option></select></label><div className="inventory-total"><span>Total units</span><strong>{dashboardPlots.length}</strong><small>{dashboardProjectFilter === 'all' ? 'Across all projects' : 'Selected project'}</small></div></div></div>
+                  <div className="dashboard-welcome"><div><h2>{dashboardProjectFilter === 'all' ? 'All Projects' : (PROJECT_NAMES[PROJECT_IDS[dashboardProjectFilter]] || 'Selected Project')}</h2></div><div className="dashboard-welcome-actions"><label className="dashboard-project-filter"><span>Project</span><select value={dashboardProjectFilter} onChange={e => setDashboardProjectFilter(e.target.value)} aria-label="Filter dashboard by project"><option value="all">All Projects</option><option value="velavan_nagar">Velavan Nagar</option><option value="saraswathi_garden">Saraswathi Garden</option><option value="shanmuga_avenue">Shanmuga Avenue</option><option value="meenakshi_garden_phase1">Meenakshi Garden Phase 1</option><option value="meenakshi_garden_phase2">Meenakshi Garden Phase 2</option><option value="grace_city">Grace City</option><option value="sivagangai_farm_land">Sivagangai Farm Land</option></select></label><div className="inventory-total"><span>Total units</span><strong>{dashboardPlots.length}</strong><small>{dashboardProjectFilter === 'all' ? 'Across all projects' : 'Selected project'}</small></div></div></div>
                   <div className="kpi-grid">
                     <article className="kpi-card kpi-available"><div className="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12.5 9.2 17 20 6" /></svg></div><div className="kpi-content"><span className="kpi-label">Available plots</span><strong>{plotCounts.Available || 0}</strong><small>Ready for enquiry</small></div></article>
                     <article className="kpi-card kpi-reserved"><div className="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 14.6 8.8 20.5 9.6 16.2 13.7 17.2 19.5 12 16.7 6.8 19.5 7.8 13.7 3.5 9.6 9.4 8.8Z" /></svg></div><div className="kpi-content"><span className="kpi-label">Reserved plots</span><strong>{plotCounts.Reserved || 0}</strong><small>Temporarily held</small></div></article>
@@ -509,7 +511,7 @@ export default function Dashboard() {
                 <div className="dashboard-recent-main">
               <div className="page-intro"><div><h2>{page === 'dashboard' ? 'Recent enquiries & bookings' : 'Bookings overview'}</h2><p>Review customer enquiries and manage unit availability.</p></div>{page !== 'dashboard' && <div className="record-count"><strong>{selectedProjectBookings.length}</strong><span>Total bookings</span></div>}</div>
               {page === 'bookings' && <div className="booking-project-tabs" role="tablist" aria-label="Filter bookings by project">
-                {[['all', 'All'], ['velavan_nagar', 'Velavan Nagar'], ['saraswathi_garden', 'Saraswathi Garden'], ['shanmuga_avenue', 'Shanmuga Avenue'], ['meenakshi_garden_phase1', 'Meenakshi Phase 1'], ['meenakshi_garden_phase2', 'Meenakshi Phase 2'], ['grace_city', 'Grace City']].map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={projectTab === key} className={'booking-project-tab' + (projectTab === key ? ' active' : '')} onClick={() => setProjectTab(key)}>{label}</button>)}
+                {[['all', 'All'], ['velavan_nagar', 'Velavan Nagar'], ['saraswathi_garden', 'Saraswathi Garden'], ['shanmuga_avenue', 'Shanmuga Avenue'], ['meenakshi_garden_phase1', 'Meenakshi Phase 1'], ['meenakshi_garden_phase2', 'Meenakshi Phase 2'], ['grace_city', 'Grace City'], ['sivagangai_farm_land', 'Sivagangai Farm']].map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={projectTab === key} className={'booking-project-tab' + (projectTab === key ? ' active' : '')} onClick={() => setProjectTab(key)}>{label}</button>)}
               </div>}
               <section className="table-card">
                 <div className="table-toolbar">

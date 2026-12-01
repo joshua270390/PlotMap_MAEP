@@ -59,6 +59,16 @@ const PROJECTS = [
     mapKey: "grace_city",
     mapReady: true,
   },
+  {
+    id: "sivagangai-farm-land",
+    slug: "sivagangai_farm_land",
+    name: "Sivagangai Farm Land",
+    layout: "Valuthani layout",
+    location: "Valuthani (R), Sivaganga",
+    description: "Open the Sivagangai Farm Land interactive plot layout and view plot details.",
+    mapKey: "sivagangai_farm_land",
+    mapReady: true,
+  },
 ];
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {

@@ -67,6 +67,21 @@ Notes:
 - Look: white plots, black roads, trees around the boundary and moving cars. These are opt-in per geometry (`mapClass: 'grace-map'`, `showTrees`, `cars`), so the other projects are unchanged.
 
 
+## Sivagangai Farm Land
+
+Same workflow and Grace City look; only the plot map geometry is new.
+
+| Project | Route | `project_id` | Geometry | Plots |
+| --- | --- | --- | --- | --- |
+| Sivagangai Farm Land | `/sivagangai_farm_land` | 50 | `src/sivagangaiFarmGeometry.js` | 16 |
+
+1. Run `supabase/sivagangai-farm-land-plots.sql` once in the Supabase SQL Editor. It creates project 50 and its 16 plot rows, and stops without changing anything if id 50 is another project or already has bookings.
+2. Deploy. Landing page `/sivagangai_farm_land`, map `/sivagangai_farm_land/layout`.
+
+Notes:
+- Traced from the supplied layout image (S.No. 152/1: plots 9, 10, 12, 13, 15, 16 · 152/2: 11, 14 · 152/3: 1–8). Existing roads on the west and north-east/east sides, two 12 ft internal roads.
+- Plot areas and dimensions are not in the geometry (the image was too small to read them reliably). Add dimensions with the dimension Excel upload; areas per plot in Admin.
+
 ## Dimension Excel upload (Admin Studio)
 
 Admin Edit → **Dimension → Upload dimension Excel** (`.xlsx`, `.xls` or `.csv`). The sheet needs a plot-number column and **North, South, East, West** columns (header row can be anywhere near the top). Each value is placed just inside that side of the plot: North/South horizontal, East/West vertical. Only the plots in the sheet change: their old labels are replaced, every other dimension stays. Saved like any other Admin edit (shared map edits, Undo works). **Restore plan dimensions** brings back plan labels removed earlier, on plots that have no uploaded values. **Download blank template** gives a CSV with every plot number of the current map. Plot numbers not on the map are listed after the upload.

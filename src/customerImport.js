@@ -7,11 +7,13 @@ const norm = value => String(value ?? '').toLowerCase().replace(/\bsri\b/g, '').
 
 function pickColumns(header) {
   const h = header.map(c => String(c ?? '').trim().toLowerCase());
-  const find = (...tests) => h.findIndex(c => tests.some(t => t(c)));
+  // Try each test in order of preference across all columns, so "Customer Name" wins over
+  // "Project Name" (both contain "name").
+  const find = (...tests) => { for (const t of tests) { const i = h.findIndex(t); if (i >= 0) return i; } return -1; };
   return {
     project: find(c => c.includes('project'), c => c.includes('layout'), c => c.includes('site')),
     plot: find(c => /^plot/.test(c) || c.includes('plot no') || c.includes('unit'), c => c === 'no' || c === 'plot'),
-    name: find(c => c.includes('customer name'), c => c === 'name' || c.includes('name')),
+    name: find(c => c.includes('customer name'), c => c.includes('customer') && !c.includes('number') && !c.includes('phone') && !c.includes('mobile'), c => c === 'name', c => c.includes('name') && !c.includes('project') && !c.includes('layout') && !c.includes('site')),
     phone: find(c => c.includes('number') && !c.includes('plot'), c => c.includes('phone'), c => c.includes('mobile'), c => c.includes('contact')),
     status: find(c => c.includes('status')),
   };

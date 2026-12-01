@@ -142,13 +142,17 @@ export default function CreatePlotsPage({ editingProject = null, authHeaders = {
       const data = new FormData();
       data.append("name", form.name.trim()); data.append("description", form.description.trim());
       data.append("location", form.location.trim()); data.append("route", form.route.trim());
-      if (editingProject) { data.append("id", String(editingProject.customProjectId)); if (form.file) data.append("file", form.file); }
+      if (editingProject) {
+        data.append("id", String(editingProject.customProjectId));
+        if (completedAnalysisJobId && form.geometry) { data.append("geometry", JSON.stringify(form.geometry)); data.append("analysis_job_id", completedAnalysisJobId); }
+        else if (form.file) data.append("file", form.file);
+      }
       else { data.append("geometry", JSON.stringify(form.geometry)); data.append("analysis_job_id", completedAnalysisJobId); }
       const url = editingProject ? "/api/create-project?action=update" : "/api/create-project?action=create";
       const response = await fetch(url, { method: editingProject ? "PATCH" : "POST", headers: authHeaders, body: data });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.ok) throw new Error(result.error || "Could not save project.");
-      setNotice(editingProject ? "Project details updated. Existing plot geometry was preserved." : "Project created successfully.");
+      setNotice(editingProject ? (result.geometry_replaced ? "Project updated with the new AI plot map (" + result.plot_count + " plots). Upload the dimension Excel again on the map." : "Project details updated. Existing plot geometry was preserved.") : "Project created successfully.");
       await onSaved?.();
     } catch (e) { setError(e.message || "Could not save project."); }
     finally { setBusy(false); }
@@ -163,24 +167,26 @@ export default function CreatePlotsPage({ editingProject = null, authHeaders = {
         <label>Route<input value={form.route} onChange={set("route")} required pattern="/[a-z0-9_-]{2,55}" placeholder="/green_valley_phase1" /><small>Must start with / and use lowercase letters, numbers, _ or -.</small></label>
       </div>
       <div className="create-upload-panel">
-        <div className="create-upload-icon">⇧</div><div><strong>{editingProject ? "Replace source PDF / Image (optional)" : "Upload source PDF / Image"}</strong><p>{editingProject ? "Replacing this file updates the source only; it will not regenerate plot boundaries." : "Main layout source · PDF, PNG, JPG or WEBP · Maximum 20 MB"}</p><input type="file" accept={fileTypes} onChange={chooseFile} /></div>
+        <div className="create-upload-icon">⇧</div><div><strong>{editingProject ? "Replace source PDF / Image (optional)" : "Upload source PDF / Image"}</strong><p>{editingProject ? "Upload a plan and click Analyse layout with AI to redraw the plot map, or save to replace the source file only." : "Main layout source · PDF, PNG, JPG or WEBP · Maximum 20 MB"}</p><input type="file" accept={fileTypes} onChange={chooseFile} /></div>
         {form.file && <span className="create-file-name">{form.file.name}</span>}
         {!form.file && editingProject?.source_file_name && <span className="create-file-name">Current: {editingProject.source_file_name}</span>}
       </div>
-      {!editingProject && <section className="create-prompt-panel" aria-label="AI plot map prompt">
+      <section className="create-prompt-panel" aria-label="AI plot map prompt">
         <div className="create-prompt-heading"><div><span className="create-prompt-kicker">CLAUDE AI INSTRUCTIONS</span><label htmlFor="create-project-prompt">Prompt</label><p>Describe exactly how you want the plot geometry, map details and project thumbnail prepared.</p></div><span className="create-prompt-ai">✦ AI</span></div>
         <textarea id="create-project-prompt" className="create-prompt-input" value={form.prompt} onChange={e => setForm(value => ({ ...value, prompt: e.target.value }))} rows={5} maxLength={6000} placeholder="Example: Extract every clearly visible plot boundary and plot number. Keep roads and parks separate. Preserve the original layout proportions. Read dimensions and area labels where legible. Create a clean plot map geometry and use that geometry for the project-list thumbnail. Do not invent missing details." />
         <div className="create-prompt-composer"><label className="create-prompt-attach">＋ Attach files / images<input type="file" accept={fileTypes} multiple onChange={chooseContextFiles} /></label><span>{form.prompt.length}/6000 · Up to 5 reference files · 30 MB combined limit</span></div>
         {form.contextFiles.length > 0 && <div className="create-prompt-attachments">{form.contextFiles.map((file,index) => <span className="create-prompt-file" key={file.name + "-" + file.size + "-" + index}>{file.name}<button type="button" aria-label={"Remove " + file.name} onClick={() => setForm(value => ({ ...value, contextFiles: value.contextFiles.filter((_,i) => i !== index) }))}>×</button></span>)}</div>}
-      </section>}
-      {!editingProject && <div className="create-analysis-row"><button type="button" className="primary-btn" onClick={analyse} disabled={busy || !form.file || Boolean(analysisJobId)}>{busy ? "Analysing…" : "Analyse layout with AI"}</button>{analysisJobId && !form.geometry && <button type="button" className="cancel-btn" onClick={checkAnalysisStatus} disabled={busy}>{busy ? "Checking…" : "Check Status"}</button>}<span>AI extraction runs in the background. Please verify plot numbers and boundaries against the original plan.</span></div>}
-      {!editingProject && form.geometry && <div className="create-analysis-result">
+      </section>
+      <div className="create-analysis-row"><button type="button" className="primary-btn" onClick={analyse} disabled={busy || !form.file || Boolean(analysisJobId)}>{busy ? "Analysing…" : "Analyse layout with AI"}</button>{analysisJobId && !form.geometry && <button type="button" className="cancel-btn" onClick={checkAnalysisStatus} disabled={busy}>{busy ? "Checking…" : "Check Status"}</button>}<span>AI extraction runs in the background. Please verify plot numbers and boundaries against the original plan.</span></div>
+      {completedAnalysisJobId && form.geometry && <div className="create-analysis-result">
         <div className="create-result-heading"><div><strong>AI layout preview</strong><p>{form.geometry.P.length} plots extracted · {form.plots.filter(p => Number(p.confidence) < 0.75).length} low-confidence plots</p></div><span className="create-result-status">Draft ready</span></div>
         <GeometryPreview geometry={form.geometry} />
         {form.notes && <p className="create-ai-notes"><strong>AI notes:</strong> {form.notes}</p>}
         <p className="create-warning">Important: AI-extracted plot boundaries may need manual verification. Do not use this draft as a legal survey or registration document.</p>
       </div>}
-      {editingProject && <div className="create-edit-note"><strong>Geometry protection enabled</strong><span>Plot numbers, boundaries, dimensions, and existing map edits are preserved when saving project details.</span></div>}
+      {editingProject && (completedAnalysisJobId && form.geometry
+        ? <div className="create-edit-note create-edit-note--replace"><strong>Saving will replace the plot map</strong><span>The new AI plot map replaces the current plots. Uploaded dimensions and map edits start fresh, so upload the dimension Excel again. This is only allowed while the project has no bookings.</span></div>
+        : <div className="create-edit-note"><strong>Geometry protection enabled</strong><span>Plot numbers, boundaries, dimensions, and existing map edits are preserved when saving project details. To redraw the plot map, upload a plan and run Analyse layout with AI.</span></div>)}
       {error && <p className="dash-error" role="alert">{error}</p>}
       {notice && <p className="dash-notice" role="status">{notice}</p>}
       <div className="create-plots-actions"><button type="button" className="cancel-btn" onClick={onCancel} disabled={busy}>Cancel</button><button type="submit" className="primary-btn" disabled={busy || (!editingProject && !form.geometry)}>{busy ? "Saving…" : editingProject ? "Save project details" : "Create project"}</button></div>

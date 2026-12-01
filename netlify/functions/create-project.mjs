@@ -511,16 +511,43 @@ export default async function handler(request) {
     if (duplicate.data?.length) return json({ ok: false, error: "That project route is already in use." }, 409);
     const patch = { name, description, location, route, slug, updated_at: new Date().toISOString() };
     let newPath = null;
-    if (file && file.size) {
+    if (file && file.size && !form.get("analysis_job_id")) {
       if (!validFile(file, 4 * 1024 * 1024)) return json({ ok: false, error: "Upload a PDF, PNG, JPG or WEBP file up to 4 MB when replacing an existing source." }, 422);
       newPath = "projects/" + existing.data[0].slug + "/" + randomUUID() + "-" + String(file.name || "layout").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 90);
       try { await upload(c, newPath, file); } catch (e) { return json({ ok: false, error: e.message }, 502); }
       patch.source_file_path = newPath; patch.source_file_name = file.name || "layout";
     }
+    // Optional: a completed AI re-analysis replaces the plot map (only when nothing is booked).
+    const analysisJobId = String(form.get("analysis_job_id") || "");
+    let newGeometry = null, plotRows = null, analysisJob = null;
+    if (analysisJobId) {
+      if (!/^[0-9a-f-]{36}$/i.test(analysisJobId)) return json({ ok: false, error: "Invalid AI analysis." }, 422);
+      try { newGeometry = JSON.parse(String(form.get("geometry") || "{}")); plotRows = buildPlotRows(newGeometry); }
+      catch (e) { return json({ ok: false, error: e.message || "The new plot geometry is invalid." }, 422); }
+      const jobResult = await db(c, c.jobs, "GET", new URLSearchParams({ select: "job_id,status,source_file_path,file_name", job_id: "eq." + analysisJobId, limit: "1" }).toString());
+      analysisJob = jobResult.ok ? jobResult.data?.[0] : null;
+      if (!analysisJob || analysisJob.status !== "completed" || !String(analysisJob.source_file_path || "").startsWith("analysis/" + analysisJobId + "/source-"))
+        return json({ ok: false, error: "The completed AI analysis is unavailable. Please analyse the layout again." }, 422);
+    }
+    if (newGeometry) {
+      const replaced = await rpc(c, "replace_custom_project_geometry", {
+        p_custom_project_id: Number(id), p_geometry: newGeometry, p_plot_rows: plotRows,
+        p_source_file_path: analysisJob.source_file_path, p_source_file_name: analysisJob.file_name || "layout",
+      });
+      if (!replaced.ok) {
+        const msg = replaced.error || "";
+        if (/PROJECT_HAS_BOOKINGS/.test(msg)) return json({ ok: false, error: "This project already has bookings or plots that are not Available, so its plot map cannot be replaced. Nothing was changed." }, 409);
+        if (replaced.status === 404 || /replace_custom_project_geometry|function/i.test(msg)) return json({ ok: false, error: "Re-analysis is not set up yet. Run supabase/migrations/20261201_replace_custom_project_geometry.sql in the Supabase SQL editor, then save again. Nothing was changed." }, 502);
+        return json({ ok: false, error: "Could not replace the plot map. Nothing was changed. " + msg }, 502);
+      }
+      await db(c, c.jobs, "DELETE", new URLSearchParams({ job_id: "eq." + analysisJobId }).toString());
+      const oldPath = replaced.data?.old_source_file_path;
+      if (oldPath) await removeObject(c, oldPath);
+    }
     const updated = await db(c, c.projects, "PATCH", new URLSearchParams({ id: "eq." + id }).toString(), patch);
-    if (!updated.ok || !updated.data?.length) { if (newPath) await removeObject(c, newPath); return json({ ok: false, error: "Could not update project details." }, 502); }
+    if (!updated.ok || !updated.data?.length) { if (newPath) await removeObject(c, newPath); return json({ ok: false, error: newGeometry ? "The new plot map was saved, but the project details could not be updated. Please save again." : "Could not update project details." }, 502); }
     if (newPath) await removeObject(c, existing.data[0].source_file_path);
-    return json({ ok: true, project: updated.data[0] });
+    return json({ ok: true, project: updated.data[0], geometry_replaced: Boolean(newGeometry), plot_count: newGeometry ? plotRows.length : undefined });
   }
   if (request.method === "DELETE" && action === "delete") {
     let body; try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid request." }, 400); }

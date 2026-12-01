@@ -309,3 +309,8 @@ body.lp-scroll-enabled{display:block!important;height:auto!important;min-height:
 @keyframes lp-loader-pulse{0%,80%,100%{opacity:.35;transform:scale(.75)}40%{opacity:1;transform:scale(1)}}
 @keyframes lp-loader-progress{0%{transform:translateX(-110%)}100%{transform:translateX(350%)}}
 @media(prefers-reduced-motion:reduce){.lp-loader-orbit:before,.lp-loader-orbit span,.lp-loader-track span{animation:none}}
+
+/* Customer portal entry on every project landing page */
+.lp-customer-login{margin-left:auto;display:inline-flex;align-items:center;padding:9px 16px;border-radius:999px;background:#0f3b33;color:#fff;font-weight:700;font-size:14px;text-decoration:none;white-space:nowrap}
+.lp-legacy-header{display:flex;align-items:center}
+.lp-topbar .lp-customer-login{margin-left:12px}

@@ -38,6 +38,7 @@ export default function LandingPage() {
         <nav aria-label="Main navigation">
           <a href="#projects">Our Projects</a>
           <a href="#why-us">Why Mary Ann</a>
+          <a href="/customer">Customer Login</a>
           <a className="ma-nav-cta" href="#projects">Explore Plots <span>↗</span></a>
         </nav>
       </header>

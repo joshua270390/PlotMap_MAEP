@@ -4,9 +4,10 @@ import App from './App.jsx';
 import Dashboard from './Dashboard.jsx';
 import LandingPage from './LandingPage.jsx';
 import ProjectLandingPage from './ProjectLandingPage.jsx';
+import CustomerPortal from './CustomerPortal.jsx';
 import './style.css';
 
-const dashboardPaths = ['/dashboard', '/bookings', '/plot_lists', '/users', '/layout_landing', '/create_plots'];
+const dashboardPaths = ['/dashboard', '/bookings', '/plot_lists', '/users', '/layout_landing', '/create_plots', '/emi'];
 const mapRoutes = new Set(['velavan_nagar', 'saraswathi_garden', 'shanmuga_avenue', 'meenakshi_garden_phase1', 'meenakshi_garden_phase2', 'grace_city', 'sivagangai_farm_land', 'poonchuthi_farm_land']);
 const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
 const isDashboard = dashboardPaths.includes(currentPath);
@@ -14,7 +15,7 @@ const routeParts = currentPath.split('/').filter(Boolean);
 const routeId = routeParts[0] || '';
 const isProjectRoute = routeParts.length === 1 && mapRoutes.has(routeId);
 const isMapRoute = routeParts.length === 2 && mapRoutes.has(routeId) && routeParts[1] === 'layout';
-const isCustomProjectRoute = routeParts.length === 1 && !isDashboard && !isProjectRoute && currentPath !== '/';
+const isCustomProjectRoute = routeParts.length === 1 && !isDashboard && !isProjectRoute && currentPath !== '/' && currentPath !== '/customer';
 // Created projects follow the same flow as the built-in ones: /slug = landing page, /slug/layout = plot map.
 const isCustomMapRoute = routeParts.length === 2 && routeParts[1] === 'layout' && !mapRoutes.has(routeId);
 const findCustomProject = () => fetch('/api/projects', { cache: 'no-store' })
@@ -30,6 +31,8 @@ const root = createRoot(document.getElementById('root'));
 
 if (currentPath === '/') {
   root.render(<StrictMode><LandingPage /></StrictMode>);
+} else if (currentPath === '/customer') {
+  root.render(<StrictMode><CustomerPortal /></StrictMode>);
 } else if (isDashboard) {
   root.render(<StrictMode><Dashboard /></StrictMode>);
 } else if (isProjectRoute) {

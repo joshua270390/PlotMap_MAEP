@@ -11,6 +11,7 @@ import { P as POONCHUTHI_FARM_P } from './poonchuthiFarmGeometry.js';
 import ProjectMapThumbnail from './ProjectMapThumbnail.jsx';
 import LayoutLandingEditor from './LayoutLandingEditor.jsx';
 import CreatePlotsPage from './CreatePlotsPage.jsx';
+import EmiPage from './EmiPage.jsx';
 import { normalizeIndianMobile, INDIAN_MOBILE_ERROR } from './validation.js';
 
 const PROJECT_IDS = { velavan_nagar: 1, saraswathi_garden: 3, shanmuga_avenue: 2, meenakshi_garden_phase1: 4, meenakshi_garden_phase2: 5, grace_city: 6, sivagangai_farm_land: 50, poonchuthi_farm_land: 51 };
@@ -110,7 +111,7 @@ export default function Dashboard() {
   const [userName, setUserName] = useState('');
   const [loggedIn, setLoggedIn] = useState(false);
   const [authChecking, setAuthChecking] = useState(() => Boolean(window.sessionStorage.getItem('maep_user_mode') || window.sessionStorage.getItem('maep_admin_pin') || window.sessionStorage.getItem('maep_employee_token')));
-  const [page, setPage] = useState(() => { const path = window.location.pathname.replace(/\/+$/, ''); return path === '/plot_lists' || path === '/create_plots' ? 'plots' : path === '/bookings' ? 'bookings' : path === '/users' ? 'users' : path === '/layout_landing' ? 'layout-landing' : 'dashboard'; });
+  const [page, setPage] = useState(() => { const path = window.location.pathname.replace(/\/+$/, ''); return path === '/plot_lists' || path === '/create_plots' ? 'plots' : path === '/bookings' ? 'bookings' : path === '/users' ? 'users' : path === '/layout_landing' ? 'layout-landing' : path === '/emi' ? 'emi' : 'dashboard'; });
   const [showCreatePage, setShowCreatePage] = useState(() => window.location.pathname.replace(/\/+$/, '') === '/create_plots');
   const [editingProject, setEditingProject] = useState(null);
   const [projectDelete, setProjectDelete] = useState(null);
@@ -139,7 +140,7 @@ export default function Dashboard() {
   const [nativeApp] = useState(() => /MAEPApp/i.test(navigator.userAgent) || window.Capacitor?.isNativePlatform?.() === true);
 
   useEffect(() => {
-    const title = showCreatePage ? (editingProject ? 'Edit project' : 'Create Plots') : page === 'dashboard' ? 'Dashboard' : page === 'bookings' ? 'Bookings' : page === 'users' ? 'Users' : page === 'layout-landing' ? 'Layout Landing' : 'Plot lists';
+    const title = showCreatePage ? (editingProject ? 'Edit project' : 'Create Plots') : page === 'dashboard' ? 'Dashboard' : page === 'bookings' ? 'Bookings' : page === 'users' ? 'Users' : page === 'layout-landing' ? 'Layout Landing' : page === 'emi' ? 'EMI & Receipts' : 'Plot lists';
     document.title = (loggedIn ? title : 'Sign in') + ' | Mary Ann Elite Properties';
   }, [page, loggedIn, showCreatePage, editingProject]);
 
@@ -155,13 +156,13 @@ export default function Dashboard() {
       if (role === 'employee' && !['/bookings', '/plot_lists', '/layout_landing', '/create_plots'].includes(path)) {
         window.history.replaceState({}, '', '/plot_lists'); setShowCreatePage(false); setEditingProject(null); setPage('plots'); return;
       }
-      const routes = role === 'employee' ? ['/bookings', '/plot_lists', '/layout_landing', '/create_plots'] : ['/', '/dashboard', '/bookings', '/plot_lists', '/users', '/layout_landing', '/create_plots'];
+      const routes = role === 'employee' ? ['/bookings', '/plot_lists', '/layout_landing', '/create_plots'] : ['/', '/dashboard', '/bookings', '/plot_lists', '/users', '/layout_landing', '/create_plots', '/emi'];
       if (!routes.includes(path)) {
         window.location.reload();
         return;
       }
       setShowCreatePage(path === '/create_plots');
-      setPage(path === '/plot_lists' || path === '/create_plots' ? 'plots' : path === '/bookings' ? 'bookings' : path === '/users' ? 'users' : path === '/layout_landing' ? 'layout-landing' : 'dashboard');
+      setPage(path === '/plot_lists' || path === '/create_plots' ? 'plots' : path === '/bookings' ? 'bookings' : path === '/users' ? 'users' : path === '/layout_landing' ? 'layout-landing' : path === '/emi' ? 'emi' : 'dashboard');
     };
     window.addEventListener('popstate', syncRoute);
     return () => window.removeEventListener('popstate', syncRoute);
@@ -454,6 +455,7 @@ export default function Dashboard() {
           <span className="nav-icon">▤</span> Bookings
         </button>}
         {role !== 'user' && <button className={'nav-item' + (page === 'layout-landing' ? ' active' : '')} onClick={() => { window.history.pushState({}, '', '/layout_landing'); setPage('layout-landing'); setShowCreatePage(false); setEditingProject(null); setSidebarOpen(false); }}><span className="nav-icon">✎</span> Layout Landing</button>}
+        {role === 'admin' && <button className={'nav-item' + (page === 'emi' ? ' active' : '')} onClick={() => { window.history.pushState({}, '', '/emi'); setPage('emi'); setShowCreatePage(false); setEditingProject(null); setSidebarOpen(false); }}><span className="nav-icon">₹</span> EMI &amp; Receipts</button>}
         {role === 'admin' && <button className={'nav-item' + (page === 'users' ? ' active' : '')} onClick={() => { window.history.pushState({}, '', '/users'); setPage('users'); setShowCreatePage(false); setEditingProject(null); setSidebarOpen(false); }}><span className="nav-icon">♙</span> Users</button>}
         <button className={'nav-item' + (page === 'plots' && !showCreatePage ? ' active' : '')} onClick={() => { window.history.pushState({}, '', '/plot_lists'); setPage('plots'); setShowCreatePage(false); setEditingProject(null); setSidebarOpen(false); }}>
           <span className="nav-icon">▦</span> Plot lists
@@ -464,7 +466,7 @@ export default function Dashboard() {
       <main className="dashboard-main">
         <header className="dashboard-topbar">
           <div className="dashboard-mobile-brand-row"><a className="dashboard-mobile-brand" href="/dashboard" aria-label="Mary Ann dashboard home"><img src="/mary-ann-logo.svg" alt="Mary Ann Elite Properties" /></a><button type="button" className="dashboard-menu-toggle" aria-label="Open navigation menu" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><span></span><span></span><span></span></button></div>
-          <div className="dashboard-heading-group"><h1>{showCreatePage ? (editingProject ? 'Edit project' : 'Create Plots') : page === 'dashboard' ? 'Dashboard' : page === 'bookings' ? 'Bookings' : page === 'users' ? 'Users' : page === 'layout-landing' ? 'Layout Landing' : 'Plot lists'}</h1></div>
+          <div className="dashboard-heading-group"><h1>{showCreatePage ? (editingProject ? 'Edit project' : 'Create Plots') : page === 'dashboard' ? 'Dashboard' : page === 'bookings' ? 'Bookings' : page === 'users' ? 'Users' : page === 'layout-landing' ? 'Layout Landing' : page === 'emi' ? 'EMI & Receipts' : 'Plot lists'}</h1></div>
           <div className="topbar-actions profile-wrap">
             <button type="button" className="topbar-avatar profile-trigger" aria-label={role === 'admin' ? 'Open administrator menu' : 'Open user menu'} aria-expanded={profileOpen} onClick={() => setProfileOpen(open => !open)}><img className="topbar-avatar-image" src="/user-avatar.svg" alt="" /></button>
             {profileOpen && <div className="profile-menu" role="menu">
@@ -480,7 +482,7 @@ export default function Dashboard() {
           {page !== 'plots' && error && <div className="alert alert-error" role="alert">{error}</div>}
           {page !== 'plots' && notice && <div className="alert alert-success" role="status">{notice}</div>}
 
-          {page === 'layout-landing' ? <LayoutLandingEditor pin={pin} employeeToken={employeeToken} setError={setError} setNotice={setNotice} /> : showCreatePage ? (
+          {page === 'emi' && role === 'admin' ? <EmiPage pin={pin} /> : page === 'layout-landing' ? <LayoutLandingEditor pin={pin} employeeToken={employeeToken} setError={setError} setNotice={setNotice} /> : showCreatePage ? (
             <CreatePlotsPage editingProject={editingProject} authHeaders={employeeToken ? { 'x-employee-token': employeeToken } : { 'x-admin-pin': pin }} onCancel={() => { setShowCreatePage(false); setEditingProject(null); window.history.pushState({}, '', '/plot_lists'); }} onSaved={async () => {
               try {
                 const response = await fetch('/api/projects', { cache: 'no-store' });

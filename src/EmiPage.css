@@ -1,0 +1,49 @@
+.emi-page{display:flex;flex-direction:column;gap:16px}
+.emi-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.emi-stats>div{background:#fff;border:1px solid #e6eaf0;border-radius:16px;padding:16px 18px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.emi-stats span{display:block;font-size:13px;color:#667085}.emi-stats b{display:block;font-size:24px;margin-top:4px;color:#0f2a43}
+.emi-stats small{color:#b42318;font-weight:600}.emi-stats .warn b{color:#b42318}
+.emi-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.emi-tabs{display:flex;background:#eef2f6;border-radius:12px;padding:4px}
+.emi-tabs button{border:0;background:none;padding:8px 14px;border-radius:9px;font-weight:600;color:#475467;cursor:pointer}
+.emi-tabs button.on{background:#fff;color:#0f2a43;box-shadow:0 1px 3px rgba(16,24,40,.12)}
+.emi-toolbar select,.emi-toolbar input{height:40px;border:1px solid #d0d5dd;border-radius:10px;padding:0 12px;font:inherit;background:#fff}
+.emi-toolbar input{flex:1;min-width:200px}
+.emi-table-wrap{background:#fff;border:1px solid #e6eaf0;border-radius:16px;overflow:auto}
+.emi-table{width:100%;border-collapse:collapse;font-size:14px}
+.emi-table th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#667085;padding:12px 14px;border-bottom:1px solid #eef2f6;background:#fafbfc}
+.emi-table td{padding:12px 14px;border-bottom:1px solid #f2f4f7;vertical-align:top}
+.emi-table td small{display:block;color:#667085;font-size:12px;margin-top:2px}
+.emi-muted{color:#98a2b3}.emi-empty{text-align:center;color:#667085;padding:28px!important}
+.emi-badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;background:#f2f4f7;color:#475467}
+.emi-badge.emi-ok{background:#ecfdf3;color:#067647}.emi-badge.emi-bad{background:#fef3f2;color:#b42318}
+.emi-btn{display:inline-flex;align-items:center;justify-content:center;border:1px solid #d0d5dd;background:#fff;border-radius:10px;padding:8px 12px;font:600 13px/1.2 inherit;color:#0f2a43;cursor:pointer;text-decoration:none;white-space:nowrap}
+.emi-btn.primary{background:#0f3b33;border-color:#0f3b33;color:#fff}.emi-btn.wa{background:#25d366;border-color:#25d366;color:#fff}
+.emi-btn.ghost{color:#b42318;border-color:#fecdca}.emi-btn:disabled{opacity:.55;cursor:default}
+.emi-drawer-bg{position:fixed;inset:0;background:rgba(15,23,42,.38);z-index:60;display:flex;justify-content:flex-end}
+.emi-drawer{width:min(560px,100%);height:100%;overflow:auto;background:#f8fafc;padding:18px;display:flex;flex-direction:column;gap:12px}
+.emi-drawer header{display:flex;justify-content:space-between;align-items:flex-start}
+.emi-drawer h2{margin:0;font-size:20px;color:#0f2a43}.emi-drawer header p{margin:4px 0 0;color:#667085}
+.emi-x{border:0;background:#fff;border-radius:10px;width:36px;height:36px;font-size:22px;cursor:pointer}
+.emi-msg{padding:10px 12px;border-radius:10px;font-weight:600}.emi-msg.ok{background:#ecfdf3;color:#067647}.emi-msg.bad{background:#fef3f2;color:#b42318}
+.emi-sum{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:#0f3b33;color:#fff;border-radius:14px;padding:14px;position:relative}
+.emi-sum span{display:block;font-size:12px;opacity:.8}.emi-sum b{font-size:15px}
+.emi-sum .emi-link{position:absolute;right:10px;top:-30px;color:#0f3b33}
+.emi-card{background:#fff;border:1px solid #e6eaf0;border-radius:14px;padding:14px}
+.emi-card h3{margin:0 0 10px;font-size:15px;color:#0f2a43}
+.emi-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.emi-grid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#475467;font-weight:600}
+.emi-grid input,.emi-grid select{height:38px;border:1px solid #d0d5dd;border-radius:9px;padding:0 10px;font:inherit;font-size:14px;font-weight:400;color:#101828}
+.emi-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.emi-pay{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #f2f4f7;align-items:center}
+.emi-pay small{display:block;color:#667085;font-size:12px}.emi-pay-btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.emi-sched{display:flex;flex-direction:column;max-height:260px;overflow:auto;margin-bottom:10px;font-size:13px}
+.emi-sched div{display:grid;grid-template-columns:40px 1fr 1fr 80px;padding:6px 4px;border-bottom:1px solid #f2f4f7}
+.emi-sched .s-paid{color:#067647}.emi-sched .s-overdue{color:#b42318;font-weight:600}.emi-sched .s-partpaid{color:#b54708}
+.emi-login{background:#fffaeb;border:1px solid #fedf89;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
+.emi-link{border:0;background:none;color:#0f3b33;font-weight:700;cursor:pointer;padding:0;text-decoration:underline}.emi-link.danger{color:#b42318;align-self:flex-start}
+@media (max-width:760px){.emi-stats{grid-template-columns:1fr 1fr}.emi-grid{grid-template-columns:1fr}.emi-sum{grid-template-columns:1fr 1fr}}
+
+.emi-page input,.emi-page select{width:100%;box-sizing:border-box;background:#fff}.emi-toolbar input{width:auto}.emi-toolbar select{width:auto}
+.emi-drawer input,.emi-drawer select{width:100%;box-sizing:border-box;background:#fff;margin:0}
+.emi-badge{height:auto;line-height:1.4;white-space:nowrap}

@@ -46,6 +46,7 @@ function LegacyProjectLandingPage({ projectSlug, basePath = '', info = null }) {
         <a href="/" aria-label="Mary Ann Elite Properties home">
           <img src="/mary-ann-plotmap-logo.png" alt="Mary Ann Elite Properties" />
         </a>
+        <a className="lp-customer-login" href="/customer">Customer Login</a>
       </header>
       <section className="lp-legacy-hero">
         <div className="lp-legacy-copy">
@@ -199,6 +200,7 @@ export default function ProjectLandingPage({ projectSlug, basePath = '', project
           <div className="lp-language" aria-label="Choose language">
             {['English', 'Tamil', 'Both'].map(item => <button key={item} type="button" className={language === item ? 'active' : ''} onClick={() => setLanguage(item)}>{item === 'Tamil' ? 'தமிழ்' : item}</button>)}
           </div>
+          <a className="lp-customer-login" href="/customer">Customer Login</a>
         </header>
       </div>
 

@@ -127,6 +127,10 @@ export default async function handler(request) {
         skipped.push({ plot_number: number, reason: "Plot status changed before reset completed. Refresh and try again." });
         continue;
       }
+      // Release any empty Reserved/Booked/Sold rows on this plot too.
+      await db(cfg, "PATCH", cfg.bookingsTable, new URLSearchParams({
+        project_id: "eq." + cfg.projectId, plot_id: "eq." + plot.id, status: "in.(Reserved,Booked,Sold)",
+      }).toString(), { status: "Available" });
       reset.push(number);
     }
     return json({ ok: true, reset, skipped });
@@ -160,8 +164,20 @@ export default async function handler(request) {
   if (matchingPlots.length > 1) return json({ ok: false, error: "More than one inventory record matches this original plot number. No changes were made." }, 409);
   const plotId = matchingPlots[0].id;
   const currentInventoryStatus = String(matchingPlots[0].status || "Available");
-  // Releasing a Booked/Sold plot also updates its active booking row to Available.
-  if (["Available", "Reserved"].includes(status) && ["Booked", "Sold"].includes(currentInventoryStatus)) {
+  // Marking a plot Available releases every customer row on it (Reserved, Booked
+  // or Sold), so the Bookings table matches the map.
+  if (status === "Available") {
+    const bookingUpdate = await db(cfg, "PATCH", cfg.bookingsTable,
+      new URLSearchParams({
+        project_id: "eq." + cfg.projectId,
+        plot_id: "eq." + plotId,
+        status: "in.(Reserved,Booked,Sold)",
+      }).toString(), { status: "Available" });
+    if (!bookingUpdate.ok)
+      return json({ ok: false, error: "Could not update the booking availability to Available." }, 502);
+  }
+  // Moving a Booked/Sold plot back to Reserved puts its customer back to Reserved.
+  if (status === "Reserved" && ["Booked", "Sold"].includes(currentInventoryStatus)) {
     const bookingUpdate = await db(cfg, "PATCH", cfg.bookingsTable,
       new URLSearchParams({
         project_id: "eq." + cfg.projectId,

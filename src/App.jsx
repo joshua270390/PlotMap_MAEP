@@ -34,6 +34,7 @@ Object.entries(MAP_DECOR).forEach(([key, decor]) => {
   const geo = GEOMETRIES[key];
   if (!geo) return;
   GEOMETRIES[key] = { ...geo, cars: decor.cars, carScale: decor.carScale, show3D: true, showTrees: true,
+    bounds: decor.bounds || geo.bounds, plainDims: key === 'meenakshi_garden_phase1',
     G: { ...geo.G, ...(decor.trees ? { trees: decor.trees } : {}), ...(decor.dash && !(geo.G.dash || []).length ? { dash: decor.dash } : {}) } };
 });
 

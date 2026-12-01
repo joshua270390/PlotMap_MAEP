@@ -1179,3 +1179,6 @@ svg.saraswathi-map.grace-map.created-map path.p { stroke-width: calc(2.5px * var
 svg.saraswathi-map.grace-map.created-map path.p:hover { stroke-width: calc(5px * var(--mk, 1)); }
 svg.saraswathi-map.grace-map.created-map path.p.sel { stroke-width: calc(8px * var(--mk, 1)); }
 svg.saraswathi-map.grace-map.created-map .dash { stroke-width: calc(3.5px * var(--mk, 1)); stroke-dasharray: calc(22px * var(--mk, 1)) calc(22px * var(--mk, 1)); }
+
+/* Maps that ask for plain dimension text (no outline around the figures). */
+svg.plain-dims text.dm, svg.plain-dims text.saraswathi-dimension { stroke: none !important; paint-order: normal; }

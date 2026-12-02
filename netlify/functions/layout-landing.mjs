@@ -10,6 +10,7 @@ const config = () => ({
   url: (process.env.SUPABASE_URL || "").replace(/\/+$/, ""),
   key: (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || "").trim(),
   table: process.env.LAYOUT_LANDING_TABLE || "layout_landing_pages",
+  mediaBucket: process.env.LANDING_MEDIA_BUCKET || "landing-media",
   employeesTable: process.env.EMPLOYEES_TABLE || "employees",
   employeeSecret: process.env.EMPLOYEE_SESSION_SECRET || "",
 });
@@ -119,6 +120,41 @@ export default async function handler(request) {
       if (request.method !== "DELETE") return json({ ok: false, error: "Invalid request body." }, 400);
     }
   }
+  // Page builder images: hand back a one-time signed upload URL into the public
+  // landing-media bucket, plus the public URL to store in the page.
+  if (request.method === "POST" && url.searchParams.get("action") === "upload") {
+    const type = String(body?.type || "");
+    const size = Number(body?.size || 0);
+    if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(type))
+      return json({ ok: false, error: "Upload a PNG, JPG, WEBP or GIF image." }, 422);
+    if (!(size > 0 && size <= 8 * 1024 * 1024)) return json({ ok: false, error: "Image must be under 8 MB." }, 422);
+    const folder = slugPattern.test(String(body?.slug || "")) ? body.slug : "shared";
+    const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" }[type];
+    const path = folder + "/" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + "." + ext;
+    try {
+      const signed = await fetch(cfg.url + "/storage/v1/object/upload/sign/" + encodeURIComponent(cfg.mediaBucket) + "/" + path, {
+        method: "POST",
+        headers: { apikey: cfg.key, Authorization: "Bearer " + cfg.key, "Content-Type": "application/json" },
+        body: "{}",
+        signal: AbortSignal.timeout(15000),
+      });
+      const data = await signed.json().catch(() => ({}));
+      if (!signed.ok || !data.token) {
+        const missing = /bucket/i.test(String(data?.message || data?.error || ""));
+        return json({ ok: false, error: missing
+          ? "Image storage is not set up yet. Run supabase/migrations/20261202_landing_media.sql in the Supabase SQL Editor."
+          : "Could not prepare the image upload." }, 502);
+      }
+      return json({
+        ok: true,
+        uploadUrl: cfg.url + "/storage/v1/object/upload/sign/" + encodeURIComponent(cfg.mediaBucket) + "/" + path + "?token=" + encodeURIComponent(data.token),
+        publicUrl: cfg.url + "/storage/v1/object/public/" + encodeURIComponent(cfg.mediaBucket) + "/" + path,
+      });
+    } catch {
+      return json({ ok: false, error: "Could not reach image storage. Please retry." }, 502);
+    }
+  }
+
   const targetSlug = String(body?.slug || slug || "").trim();
   if (!slugPattern.test(targetSlug))
     return json({ ok: false, error: "Select a valid project." }, 422);

@@ -56,3 +56,9 @@
 .emi-hint{display:block;margin-top:4px;font-size:11px;color:#6b7280;font-weight:400}
 
 .emi-adv-note{margin:0 0 14px;padding:12px 14px;border:1px solid #fcd34d;background:#fffbeb;border-radius:12px;color:#7c5a03;font-size:13px}.emi-adv-note p{margin:0 0 10px;line-height:1.45}.emi-adv-note .emi-btn{width:auto}
+
+.emi-paidbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;background:#fff;border:1px solid #e6ebf2;border-radius:12px}
+.emi-paidbar select{width:auto;min-width:150px;height:38px;border:1px solid #d6dde8;border-radius:10px;padding:0 10px;background:#fff;font:inherit}.emi-paidbar label{display:flex;align-items:center;gap:6px;font-size:13px;color:#4b5563}.emi-paidbar input{width:auto;height:38px}
+.emi-range{font-size:13px;color:#6b7280}.emi-paidtotal{margin-left:auto;font-size:18px;color:#0f3b33}.emi-paidtotal small{font-size:12px;color:#6b7280;font-weight:500}
+.emi-rno{font-family:ui-monospace,Menlo,monospace;font-size:12px}.emi-rowbtns{white-space:nowrap}.emi-rowbtns .emi-btn{width:auto;margin-left:6px}
+@media(max-width:640px){.emi-paidtotal{margin-left:0;width:100%}}

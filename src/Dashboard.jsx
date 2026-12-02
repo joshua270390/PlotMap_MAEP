@@ -203,10 +203,18 @@ export default function Dashboard() {
     return () => { cancelled = true; };
   }, []);
 
+  // Built-in projects plus Create Plots projects (added at the end), for every project dropdown.
+  const customProjects = useMemo(() => projects.filter(p => p.customProjectId != null && p.project_id != null && p.slug && !PROJECT_IDS[p.slug]), [projects]);
+  const projectIdOf = key => PROJECT_IDS[key] ?? customProjects.find(p => p.slug === key)?.project_id;
+  const projectNameOf = key => PROJECT_NAMES[PROJECT_IDS[key]] || customProjects.find(p => p.slug === key)?.name;
+  const projectOptions = useMemo(() => [
+    ['velavan_nagar', 'Velavan Nagar'], ['saraswathi_garden', 'Saraswathi Garden'], ['shanmuga_avenue', 'Shanmuga Avenue'], ['meenakshi_garden_phase1', 'Meenakshi Garden Phase 1'], ['meenakshi_garden_phase2', 'Meenakshi Garden Phase 2'], ['grace_city', 'Grace City'], ['sivagangai_farm_land', 'Sivagangai Farm Land'], ['poonchuthi_farm_land', 'Poonchuthi Farm Land'],
+    ...customProjects.map(p => [p.slug, p.name]),
+  ], [customProjects]);
   const plotById = useMemo(() => new Map(plots.flatMap(plot => [[String(plot.id), plot], [String(plot.project_id) + ':' + String(plot.id), plot]])), [plots]);
 
   useEffect(() => {
-    if (page !== 'plots') return;
+    if (page !== 'plots' && projects.length) return;
     let cancelled = false;
     setProjectsLoading(true);
     setProjectsError('');
@@ -296,7 +304,7 @@ export default function Dashboard() {
       const response = await fetch('/api/admin-data', {
         method: rowId == null ? 'POST' : 'PATCH',
         headers: { 'Content-Type': 'application/json', ...(employeeToken ? { 'x-employee-token': employeeToken } : { 'x-admin-pin': pin }) },
-        body: JSON.stringify({ ...(rowId == null ? {} : { id: rowId }), ...payloadValues, project_id: Number(values.project_id || (PROJECT_IDS[projectTab] || PROJECT_IDS.velavan_nagar)) }),
+        body: JSON.stringify({ ...(rowId == null ? {} : { id: rowId }), ...payloadValues, project_id: Number(values.project_id || (projectIdOf(projectTab) || PROJECT_IDS.velavan_nagar)) }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || 'Could not save booking.');
@@ -343,7 +351,7 @@ export default function Dashboard() {
   // rows are ignored and missing DB rows use the map's Available fallback.
   const dashboardPlots = useMemo(() => {
     const selectedProjects = dashboardProjectFilter === 'all'
-      ? Object.keys(PROJECT_IDS)
+      ? projectOptions.map(([key]) => key)
       : [dashboardProjectFilter];
     const databasePlotsByKey = new Map();
     plots.forEach(plot => {
@@ -351,8 +359,8 @@ export default function Dashboard() {
       databasePlotsByKey.set(String(plot.project_id) + ':' + plotNumber, plot);
     });
     return selectedProjects.flatMap(projectKey => {
-      const projectId = PROJECT_IDS[projectKey];
-      return (DASHBOARD_GEOMETRY_PLOTS[projectKey] || []).map(([plotNumber]) => {
+      const projectId = projectIdOf(projectKey);
+      return (DASHBOARD_GEOMETRY_PLOTS[projectKey] || customProjects.find(p => p.slug === projectKey)?.geometry?.P || []).map(([plotNumber]) => {
         const number = String(plotNumber);
         const databasePlot = databasePlotsByKey.get(String(projectId) + ':' + number);
         return {
@@ -364,7 +372,7 @@ export default function Dashboard() {
         };
       });
     });
-  }, [plots, dashboardProjectFilter]);
+  }, [plots, dashboardProjectFilter, projectOptions, customProjects]);
   const plotCounts = useMemo(() => {
     const counts = { Available: 0, Reserved: 0, Booked: 0, Sold: 0, Unclassified: 0 };
     dashboardPlots.forEach(plot => { counts[plot.status] = (counts[plot.status] || 0) + 1; });
@@ -372,7 +380,7 @@ export default function Dashboard() {
   }, [dashboardPlots]);
   const showProjectColumn = page === 'bookings' ? projectTab === 'all' : page === 'dashboard' && dashboardProjectFilter === 'all';
 
-  const selectedProjectBookings = useMemo(() => page !== 'bookings' || projectTab === 'all' ? bookings : bookings.filter(row => String(row.project_id) === String(PROJECT_IDS[projectTab])), [bookings, projectTab, page]);
+  const selectedProjectBookings = useMemo(() => page !== 'bookings' || projectTab === 'all' ? bookings : bookings.filter(row => String(row.project_id) === String(projectIdOf(projectTab))), [bookings, projectTab, page, customProjects]);
 
   const visibleBookings = useMemo(() => bookings.filter(row => {
     const plot = plotById.get(String(row.project_id) + ':' + String(row.plot_id)) || plotById.get(String(row.plot_id));
@@ -380,11 +388,11 @@ export default function Dashboard() {
     const text = [row.id, row.customer_name, row.phone, row.plot_id, unit].map(v => String(v ?? '')).join(' ').toLowerCase();
     const matchesSearch = text.includes(search.toLowerCase().trim());
     const matchesStatus = statusFilter === 'All' || normalizedStatus(row.status) === statusFilter;
-    const matchesBookingProject = page !== 'bookings' || projectTab === 'all' || String(row.project_id) === String(PROJECT_IDS[projectTab]);
-    const matchesDashboardProject = page !== 'dashboard' || dashboardProjectFilter === 'all' || String(row.project_id) === String(PROJECT_IDS[dashboardProjectFilter]);
+    const matchesBookingProject = page !== 'bookings' || projectTab === 'all' || String(row.project_id) === String(projectIdOf(projectTab));
+    const matchesDashboardProject = page !== 'dashboard' || dashboardProjectFilter === 'all' || String(row.project_id) === String(projectIdOf(dashboardProjectFilter));
     const matchesProject = matchesBookingProject && matchesDashboardProject;
     return matchesSearch && matchesStatus && matchesProject;
-  }), [bookings, plotById, search, statusFilter, projectTab, dashboardProjectFilter, page]);
+  }), [bookings, plotById, search, statusFilter, projectTab, dashboardProjectFilter, page, customProjects]);
 
   useEffect(() => { setBookingPage(1); setSelectedBookingKeys([]); }, [search, statusFilter, projectTab, bookingPageSize]);
   const bookingPageCount = Math.max(1, Math.ceil(visibleBookings.length / bookingPageSize));
@@ -499,7 +507,7 @@ export default function Dashboard() {
             <>
               {page === 'users' ? <EmployeeUsersPage pin={pin} employees={employees} setEmployees={setEmployees} employeeForm={employeeForm} setEmployeeForm={setEmployeeForm} employeeDelete={employeeDelete} setEmployeeDelete={setEmployeeDelete} setError={setError} setNotice={setNotice} /> : page === 'dashboard' ? (
                 <>
-                  <div className="dashboard-welcome"><div><h2>{dashboardProjectFilter === 'all' ? 'All Projects' : (PROJECT_NAMES[PROJECT_IDS[dashboardProjectFilter]] || 'Selected Project')}</h2></div><div className="dashboard-welcome-actions"><label className="dashboard-project-filter"><span>Project</span><select value={dashboardProjectFilter} onChange={e => setDashboardProjectFilter(e.target.value)} aria-label="Filter dashboard by project"><option value="all">All Projects</option><option value="velavan_nagar">Velavan Nagar</option><option value="saraswathi_garden">Saraswathi Garden</option><option value="shanmuga_avenue">Shanmuga Avenue</option><option value="meenakshi_garden_phase1">Meenakshi Garden Phase 1</option><option value="meenakshi_garden_phase2">Meenakshi Garden Phase 2</option><option value="grace_city">Grace City</option><option value="sivagangai_farm_land">Sivagangai Farm Land</option><option value="poonchuthi_farm_land">Poonchuthi Farm Land</option></select></label><div className="inventory-total"><span>Total units</span><strong>{dashboardPlots.length}</strong><small>{dashboardProjectFilter === 'all' ? 'Across all projects' : 'Selected project'}</small></div></div></div>
+                  <div className="dashboard-welcome"><div><h2>{dashboardProjectFilter === 'all' ? 'All Projects' : (projectNameOf(dashboardProjectFilter) || 'Selected Project')}</h2></div><div className="dashboard-welcome-actions"><label className="dashboard-project-filter"><span>Project</span><select value={dashboardProjectFilter} onChange={e => setDashboardProjectFilter(e.target.value)} aria-label="Filter dashboard by project"><option value="all">All Projects</option>{projectOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label><div className="inventory-total"><span>Total units</span><strong>{dashboardPlots.length}</strong><small>{dashboardProjectFilter === 'all' ? 'Across all projects' : 'Selected project'}</small></div></div></div>
                   <div className="kpi-grid">
                     <article className="kpi-card kpi-available"><div className="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12.5 9.2 17 20 6" /></svg></div><div className="kpi-content"><span className="kpi-label">Available plots</span><strong>{plotCounts.Available || 0}</strong><small>Ready for enquiry</small></div></article>
                     <article className="kpi-card kpi-reserved"><div className="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 14.6 8.8 20.5 9.6 16.2 13.7 17.2 19.5 12 16.7 6.8 19.5 7.8 13.7 3.5 9.6 9.4 8.8Z" /></svg></div><div className="kpi-content"><span className="kpi-label">Reserved plots</span><strong>{plotCounts.Reserved || 0}</strong><small>Temporarily held</small></div></article>
@@ -515,13 +523,13 @@ export default function Dashboard() {
                 <div className="dashboard-recent-main">
               <div className="page-intro"><div><h2>{page === 'dashboard' ? 'Recent enquiries & bookings' : 'Bookings overview'}</h2><p>Review customer enquiries and manage unit availability.</p></div>{page !== 'dashboard' && <div className="record-count"><strong>{selectedProjectBookings.length}</strong><span>Total bookings</span></div>}</div>
               {page === 'bookings' && <div className="booking-project-tabs" role="tablist" aria-label="Filter bookings by project">
-                {[['all', 'All'], ['velavan_nagar', 'Velavan Nagar'], ['saraswathi_garden', 'Saraswathi Garden'], ['shanmuga_avenue', 'Shanmuga Avenue'], ['meenakshi_garden_phase1', 'Meenakshi Phase 1'], ['meenakshi_garden_phase2', 'Meenakshi Phase 2'], ['grace_city', 'Grace City'], ['sivagangai_farm_land', 'Sivagangai Farm'], ['poonchuthi_farm_land', 'Poonchuthi Farm']].map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={projectTab === key} className={'booking-project-tab' + (projectTab === key ? ' active' : '')} onClick={() => setProjectTab(key)}>{label}</button>)}
+                {[['all', 'All'], ['velavan_nagar', 'Velavan Nagar'], ['saraswathi_garden', 'Saraswathi Garden'], ['shanmuga_avenue', 'Shanmuga Avenue'], ['meenakshi_garden_phase1', 'Meenakshi Phase 1'], ['meenakshi_garden_phase2', 'Meenakshi Phase 2'], ['grace_city', 'Grace City'], ['sivagangai_farm_land', 'Sivagangai Farm'], ['poonchuthi_farm_land', 'Poonchuthi Farm'], ...customProjects.map(p => [p.slug, p.name])].map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={projectTab === key} className={'booking-project-tab' + (projectTab === key ? ' active' : '')} onClick={() => setProjectTab(key)}>{label}</button>)}
               </div>}
               <section className="table-card">
                 <div className="table-toolbar">
                   <label className="search-field"><span>⌕</span><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search customer, phone or unit…" /></label>
                   <div className="booking-toolbar-actions">
-                    {page === 'bookings' && <button type="button" className="add-customer-btn" onClick={() => { setError(''); setEdit({ id: null, customer_name: '', phone: '', plot_id: '', status: 'Available', project_id: PROJECT_IDS[projectTab === 'all' ? 'velavan_nagar' : projectTab] }); }}>Add Customers +</button>}
+                    {page === 'bookings' && <button type="button" className="add-customer-btn" onClick={() => { setError(''); setEdit({ id: null, customer_name: '', phone: '', plot_id: '', status: 'Available', project_id: projectIdOf(projectTab === 'all' ? 'velavan_nagar' : projectTab) }); }}>Add Customers +</button>}
                     <select className="filter-select" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} aria-label="Filter by status">
                       <option value="All">All statuses</option>{STATUSES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
                     </select>

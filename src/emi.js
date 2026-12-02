@@ -107,9 +107,9 @@ export function openReceipt({ payment, plan, plotNumber, project, summary }) {
   const logo = window.location.origin + '/mary-ann-plotmap-logo.png';
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Receipt ${esc(payment.receipt_no)}</title>
 <style>
-*{box-sizing:border-box}body{font-family:"Segoe UI",Arial,sans-serif;color:#1f2933;margin:0;background:#f3f4f6}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:"Segoe UI",Arial,sans-serif;color:#1f2933;margin:0;background:#f3f4f6}
 .r{max-width:720px;margin:24px auto;background:#fff;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden}
-.h{display:flex;align-items:center;gap:16px;padding:22px 26px;background:#0f3b33;color:#fff}.h img{width:150px;height:56px;object-fit:contain;background:#fff;border-radius:10px;padding:6px}
+.h{display:flex;align-items:center;gap:16px;padding:22px 26px;background:#0f3b33;color:#fff}.h img{width:72px;height:72px;object-fit:contain;background:#fff;border-radius:50%;padding:4px;flex:none}
 .h b{font-size:20px;letter-spacing:.3px}.h small{display:block;opacity:.85;margin-top:2px}
 .t{display:flex;justify-content:space-between;align-items:flex-end;padding:18px 26px 6px}.t h1{margin:0;font-size:22px;color:#0f3b33}
 .no{font-weight:700}.g{display:grid;grid-template-columns:1fr 1fr;gap:10px 26px;padding:12px 26px}.g div span{display:block;font-size:12px;color:#6b7280}.g div b{font-size:15px}
@@ -117,7 +117,8 @@ export function openReceipt({ payment, plan, plotNumber, project, summary }) {
 table{width:calc(100% - 52px);margin:6px 26px 18px;border-collapse:collapse;font-size:14px}td{padding:8px 0;border-bottom:1px solid #f1f5f9}td:last-child{text-align:right;font-weight:600}
 .f{display:flex;justify-content:space-between;padding:16px 26px 26px;font-size:12px;color:#6b7280}.sig{text-align:right}.sig b{display:block;margin-top:34px;color:#1f2933}
 .bar{text-align:center;margin:16px}button{background:#0f3b33;color:#fff;border:0;border-radius:10px;padding:10px 18px;font-size:15px;cursor:pointer}
-@media print{body{background:#fff}.r{margin:0;border:0}.bar{display:none}}
+@page{size:A4;margin:0}
+@media print{body{background:#fff}.r{margin:14mm auto;border:1px solid #e5e7eb;max-width:180mm}.bar{display:none}}
 </style></head><body><div class="bar"><button onclick="window.print()">Print / Save as PDF</button></div>
 <div class="r"><div class="h"><img src="${logo}" alt=""><div><b>MARY ANN ELITE PROPERTIES</b><small>Turning Dreams into Reality · 88382 86576 · 96762 22700</small></div></div>
 <div class="t"><h1>Payment Receipt</h1><div class="no">${esc(payment.receipt_no)}<br><small>${esc(fmtDate(payment.paid_on))}</small></div></div>

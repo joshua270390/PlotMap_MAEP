@@ -158,7 +158,11 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
   const toggleDims = () => setDimsHidden(v => { const n = !v; try { window.localStorage.setItem(dimsKey, n ? '1' : '0'); } catch { /* storage off */ } return n; });
   // Grace-style maps (3D enabled) always show the button, even before any dimensions are uploaded.
   const hasDims = ax.dmList().length > 0 || (!geometry?.compact && (geometry?.LB || []).length > 0) || !!geometry?.show3D;
-  const { P, G, LB, bounds, plotAreaLabels = [], roadLabels = [], dimensionLabels = [] } = geometry || { P: V_P, G: V_G, LB: V_LB, bounds: { x: 369, y: 160, width: 2501, height: 3012 } };
+  const { P, G, LB, bounds: layoutBounds, plotAreaLabels = [], roadLabels = [], dimensionLabels = [] } = geometry || { P: V_P, G: V_G, LB: V_LB, bounds: { x: 369, y: 160, width: 2501, height: 3012 } };
+  // Project maps get the company logo (top-left) and a north compass (top-right),
+  // like Velavan Nagar, in a band added above the layout so they never cover plots.
+  const brandBand = geometry?.compact ? Math.round(Math.max(layoutBounds.width, layoutBounds.height) * 0.12) : 0;
+  const bounds = useMemo(() => brandBand ? { ...layoutBounds, y: layoutBounds.y - brandBand, height: layoutBounds.height + brandBand } : layoutBounds, [layoutBounds, brandBand]);
   const vpRef = useRef(null), stageRef = useRef(null), ovRef = useRef(null), topRef = useRef(null), tipRef = useRef(null), qRef = useRef(null);
   const view = useRef({}), cb = useRef({});
   const [msg, setMsg] = useState('');
@@ -356,6 +360,20 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
       <div id="stage" ref={stageRef} style={{ width: geometry?.canvasWidth || 4400, height: geometry?.canvasHeight || 3400 }}>
         <svg id="ov" ref={ovRef} className={[geometry?.compact ? "saraswathi-map" : "", geometry?.compact && geometry?.mapClass ? geometry.mapClass : "", dimsHidden ? "dims-off" : "", geometry?.compact && geometry?.textScale ? "created-map" : "", geometry?.plainDims ? "plain-dims" : ""].filter(Boolean).join(" ") || undefined} style={{ ...(geometry?.compact && geometry?.textScale ? { "--mk": geometry.textScale } : {}), width: !!geometry?.compact ? bounds.width : (geometry?.canvasWidth || 4400), height: !!geometry?.compact ? bounds.height : (geometry?.canvasHeight || 3400) }} viewBox={!!geometry?.compact ? `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}` : `0 0 ${geometry?.canvasWidth || 4400} ${geometry?.canvasHeight || 3400}`}>
           <Ground G={G} colors={ax.ad.mapColors || {}} fills={ax.ad.shapeFills || {}} />{geometry?.cars && <Cars lines={geometry.cars} scale={geometry.carScale || 1} />}<Plots P={P} status={status} filt={filt} sel={sel} ax={ax} colors={ax.ad.colors || {}} /><RoadLabels labels={roadLabels} ts={ax.ad.textStyles || {}} /><DimensionLabels labels={dimensionLabels} ts={ax.ad.textStyles || {}} />{admin && <EnquiryPins P={P} enquiries={adminEnquiries} ax={ax} />}{(!geometry?.compact || geometry?.showTrees) && <Trees G={G} />}<PlotNumbers P={P} status={status} filt={filt} ax={ax} ts={ax.ad.textStyles || {}} /><Measures ax={ax} selD={selD} ts={ax.ad.textStyles || {}} />{!geometry?.compact && <Dims LB={LB} ts={ax.ad.textStyles || {}} />}{!geometry?.compact && <image href="/mary-ann-plotmap-logo.png" x="470" y="440" width="600" height="451.7" preserveAspectRatio="xMidYMid meet" opacity="0.88" pointerEvents="none" />}
+          {brandBand > 0 && <g className="map-brand" pointerEvents="none">
+            <image href="/mary-ann-plotmap-logo.png" x={layoutBounds.x + brandBand * 0.05} y={bounds.y + brandBand * 0.04} width={brandBand * 0.92} height={brandBand * 0.92} preserveAspectRatio="xMidYMid meet" opacity="0.92"><title>Mary Ann Elite Properties</title></image>
+            <g className="map-compass" transform={`translate(${layoutBounds.x + layoutBounds.width - brandBand * 0.95} ${bounds.y + brandBand * 0.02}) scale(${brandBand * 0.0092})`} aria-label="North compass">
+              <title>North compass</title>
+              <text x="50" y="11" className="compass-direction">N</text>
+              <text x="91" y="55" className="compass-direction">E</text>
+              <text x="50" y="98" className="compass-direction">S</text>
+              <text x="9" y="55" className="compass-direction">W</text>
+              <circle cx="50" cy="54" r="30" className="compass-ring" />
+              <path d="M50 26 L60 56 L50 50 L40 56 Z" className="compass-north" />
+              <path d="M50 82 L40 52 L50 58 L60 52 Z" className="compass-south" />
+              <circle cx="50" cy="54" r="3.5" className="compass-center" />
+            </g>
+          </g>}
           {!geometry?.compact && <g className="map-compass" transform="translate(2590 440) scale(2.4)" aria-label="North compass">
             <title>North compass</title>
             <text x="50" y="11" className="compass-direction">N</text>

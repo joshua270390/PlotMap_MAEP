@@ -94,7 +94,7 @@ export default async function handler(request) {
   const c = config();
   if (!c.url || !c.key) return json({ ok: true, projects: PROJECTS, warning: "Custom projects are unavailable until the Supabase Create Plots setup is configured. Existing projects remain available." });
   try {
-    const query = new URLSearchParams({ select: "id,project_id,slug,name,description,location,route,source_file_name,geometry,created_at,updated_at", order: "created_at.desc" });
+    const query = new URLSearchParams({ select: "id,project_id,slug,name,description,location,route,source_file_name,geometry,created_at,updated_at", order: "created_at.asc" });
     const response = await fetch(c.url + "/rest/v1/" + encodeURIComponent(c.table) + "?" + query, {
       headers: { apikey: c.key, Authorization: "Bearer " + c.key, Accept: "application/json" },
       signal: AbortSignal.timeout(12000),
@@ -110,7 +110,8 @@ export default async function handler(request) {
       layout: row.name + " layout", geometry: row.geometry, route: row.route,
     }));
     // A built-in map with the same slug replaces an older Create Plots project of that name.
-    return json({ ok: true, projects: [...custom.filter(item => !PROJECTS.some(project => project.slug === item.slug)), ...PROJECTS] });
+    // Newly created projects are listed after the built-in ones, oldest first.
+    return json({ ok: true, projects: [...PROJECTS, ...custom.filter(item => !PROJECTS.some(project => project.slug === item.slug))] });
   } catch (error) {
     console.error("[projects] Lookup failed:", error?.message || error);
     return json({ ok: true, projects: PROJECTS, warning: "Custom projects could not be loaded. Existing built-in projects remain available; check the Supabase connection." });

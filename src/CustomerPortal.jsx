@@ -20,7 +20,7 @@ export default function CustomerPortal() {
   if (!token) return <Login onLogin={t => { setErr(''); window.localStorage.setItem(KEY, t); setToken(t); }} note={err} />;
   if (!me) return <div className="cp-shell"><p className="cp-loading">Loading your plots…</p></div>;
   return <div className="cp-shell">
-    <header className="cp-top"><img src="/mary-ann-logo.svg" alt="Mary Ann Elite Properties" /><div><b>Hello, {me.name || 'Customer'}</b><small>{me.phone}</small></div><button onClick={logout}>Log out</button></header>
+    <header className="cp-top"><img src="/mary-ann-plotmap-logo.png" alt="Mary Ann Elite Properties" /><div><b>Hello, {me.name || 'Customer'}</b><small>{me.phone}</small></div><button onClick={logout}>Log out</button></header>
     {!me.items.length && <div className="cp-card"><p>No plots are linked to this mobile number yet. Please call us: 88382 86576 · 96762 22700.</p></div>}
     {me.items.map(item => <PlotCard key={item.project_id + ':' + item.plot_id} item={item} projects={projects} />)}
     <ChangePassword token={token} />
@@ -40,7 +40,7 @@ function Login({ onLogin, note }) {
     } catch (e2) { setErr(e2.message); } finally { setBusy(false); }
   };
   return <div className="cp-login-wrap"><form className="cp-login" onSubmit={submit}>
-    <img src="/mary-ann-logo.svg" alt="Mary Ann Elite Properties" />
+    <img src="/mary-ann-plotmap-logo.png" alt="Mary Ann Elite Properties" />
     <h1>Customer Login</h1><p>See your plot, EMI schedule and receipts.</p>
     <label>Mobile number<input inputMode="numeric" autoComplete="username" value={phone} onChange={e => setPhone(e.target.value)} placeholder="10-digit mobile number" /></label>
     <label>Password<input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>

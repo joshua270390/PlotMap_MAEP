@@ -21,7 +21,7 @@ export default function EmiPage({ pin }) {
   const [data, setData] = useState(null), [projects, setProjects] = useState([]), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const [units, setUnits] = useState({});
   const [pageNo, setPageNo] = useState(1), [perPage, setPerPage] = useState(10);
-  const [period, setPeriod] = useState('this-month'), [from, setFrom] = useState(''), [to, setTo] = useState('');
+  const [payer, setPayer] = useState('all'), [period, setPeriod] = useState('this-month'), [from, setFrom] = useState(''), [to, setTo] = useState('');
   const [tab, setTab] = useState('all'), [proj, setProj] = useState('all'), [q, setQ] = useState(''), [open, setOpen] = useState(null);
   const headers = { 'Content-Type': 'application/json', 'x-admin-pin': pin };
   const load = async () => {
@@ -80,14 +80,23 @@ export default function EmiPage({ pin }) {
     if (!data) return [];
     const rowByPlan = new Map(rows.filter(r => r.plan).map(r => [r.plan.id, r]));
     return data.payments.map(x => ({ x, r: rowByPlan.get(x.plan_id) })).filter(({ x, r }) => r
+      && (payer === 'all' || r.k === payer)
       && String(x.paid_on) >= pFrom && String(x.paid_on) <= pTo
       && (proj === 'all' || String(r.projectId) === proj)
       && (!q || [r.name, r.phone, r.unit, x.receipt_no, x.reference].some(v => String(v || '').toLowerCase().includes(q.toLowerCase()))))
       .sort((a, b) => String(b.x.paid_on).localeCompare(String(a.x.paid_on)) || String(b.x.receipt_no).localeCompare(String(a.x.receipt_no)));
-  }, [data, rows, pFrom, pTo, proj, q]);
+  }, [data, rows, pFrom, pTo, proj, q, payer]);
+  // Customers who have paid at least once (for the Paid tab customer dropdown).
+  const payers = useMemo(() => {
+    if (!data) return [];
+    const paidPlans = new Set(data.payments.map(x => x.plan_id));
+    return rows.filter(r => r.plan && paidPlans.has(r.plan.id) && (proj === 'all' || String(r.projectId) === proj))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  }, [data, rows, proj]);
+  useEffect(() => { if (payer !== 'all' && !payers.some(r => r.k === payer)) setPayer('all'); }, [payers, payer]);
   const paidTotal = paidRows.reduce((s2, p) => s2 + Number(p.x.amount), 0);
   const list = tab === 'paid' ? paidRows : shown;
-  useEffect(() => { setPageNo(1); }, [tab, proj, q, perPage, period, from, to]);
+  useEffect(() => { setPageNo(1); }, [tab, proj, q, perPage, period, from, to, payer]);
   const pageCount = Math.max(1, Math.ceil(list.length / perPage)), curPage = Math.min(pageNo, pageCount);
   const pageRows = shown.slice((curPage - 1) * perPage, curPage * perPage);
   const pagePaid = paidRows.slice((curPage - 1) * perPage, curPage * perPage);
@@ -120,6 +129,10 @@ export default function EmiPage({ pin }) {
       <input type="search" placeholder={tab === 'paid' ? 'Search name, mobile, unit or receipt' : 'Search name, mobile or unit'} value={q} onChange={e => setQ(e.target.value)} />
     </div>
     {tab === 'paid' && data && <div className="emi-paidbar">
+      <select className="emi-payer" value={payer} onChange={e => setPayer(e.target.value)} aria-label="Paid customer">
+        <option value="all">All paid customers ({payers.length})</option>
+        {payers.map(r => <option key={r.k} value={r.k}>{(r.name || 'Customer') + ' · ' + projectName(projects, r.projectId) + ' · Unit ' + r.unit}</option>)}
+      </select>
       <select value={period} onChange={e => setPeriod(e.target.value)} aria-label="Payment date">{PERIODS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
       {period === 'custom' && <><label>From <input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label><label>To <input type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></label></>}
       <span className="emi-range">{period === 'all' ? 'All payments' : period === 'custom' && !from && !to ? 'Pick a date range' : fmtDate(pFrom.startsWith('0000') ? '' : pFrom) + ' – ' + fmtDate(pTo.startsWith('9999') ? '' : pTo)}</span>

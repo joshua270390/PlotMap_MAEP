@@ -133,9 +133,15 @@ function EmiDrawer({ row, projects, busy, post, onClose }) {
   const [msg, setMsg] = useState(null), [login, setLogin] = useState(null), [editPlan, setEditPlan] = useState(!p);
   const proj = projectName(projects, row.projectId), plotNo = row.unit;
   const set = k => e => setF(v => ({ ...v, [k]: e.target.value }));
-  const autoEmi = () => { const t = Number(f.total_amount) - Number(f.advance_amount || 0), m = Number(f.months); if (t > 0 && m > 0) setF(v => ({ ...v, emi_amount: String(Math.ceil(t / m)) })); };
+  // EMI is worked out from Total, Advance and Months: whole rupees each month,
+  // the last instalment takes the few rupees left over.
+  const emiCalc = (() => {
+    const t = Number(f.total_amount) - Number(f.advance_amount || 0), m = Math.floor(Number(f.months));
+    if (!(t > 0) || !(m > 0)) return null;
+    const emi = Math.floor(t / m); return { emi, last: t - emi * (m - 1), balance: t, months: m };
+  })();
   const run = async (fn, ok) => { setMsg(null); try { const d = await fn(); setMsg({ ok: true, t: typeof ok === 'function' ? ok(d) : ok }); return d; } catch (e) { setMsg({ ok: false, t: e.message }); } };
-  const savePlan = () => run(() => post({ action: 'save-plan', project_id: row.projectId, plot_id: row.plotId, booking_id: row.booking?.id, ...f }), 'EMI plan saved.').then(d => d && setEditPlan(false));
+  const savePlan = () => run(() => (emiCalc ? post({ action: 'save-plan', project_id: row.projectId, plot_id: row.plotId, booking_id: row.booking?.id, ...f, emi_amount: emiCalc.emi }) : Promise.reject(new Error('Enter Total plot value, Advance (less than total) and Number of months.'))), 'EMI plan saved.').then(d => d && setEditPlan(false));
   const addPay = () => run(() => post({ action: 'add-payment', plan_id: p.id, ...pay }), d => 'Payment saved. Receipt ' + d.payment.receipt_no + '.').then(d => {
     if (!d) return;
     setPay(v => ({ ...v, reference: '', note: '' }));
@@ -161,10 +167,11 @@ function EmiDrawer({ row, projects, busy, post, onClose }) {
         <div className="emi-grid">
           <label>Customer name<input value={f.customer_name} onChange={set('customer_name')} /></label>
           <label>Mobile<input value={f.phone} onChange={set('phone')} inputMode="numeric" /></label>
-          <label>Total plot value (₹)<input type="number" value={f.total_amount} onChange={set('total_amount')} onBlur={autoEmi} /></label>
-          <label>Advance / booking amount (₹)<input type="number" value={f.advance_amount} onChange={set('advance_amount')} onBlur={autoEmi} /></label>
-          <label>Number of months<input type="number" min="1" max="360" value={f.months} onChange={set('months')} onBlur={autoEmi} /></label>
-          <label>EMI per month (₹)<input type="number" value={f.emi_amount} onChange={set('emi_amount')} /></label>
+          <label>Total plot value (₹)<input type="number" value={f.total_amount} onChange={set('total_amount')} /></label>
+          <label>Advance / booking amount (₹)<input type="number" value={f.advance_amount} onChange={set('advance_amount')} /></label>
+          <label>Number of months<input type="number" min="1" max="360" value={f.months} onChange={set('months')} /></label>
+          <label><span>EMI per month (₹) <small className="emi-auto">auto</small></span><input className="emi-calc" readOnly tabIndex={-1} value={emiCalc ? inr(emiCalc.emi) : ''} placeholder="Fills automatically" />
+            {emiCalc && <small className="emi-hint">{inr(emiCalc.balance)} ÷ {emiCalc.months} months{emiCalc.last !== emiCalc.emi ? ` · last EMI ${inr(emiCalc.last)}` : ''}</small>}</label>
           <label>First EMI due date<input type="date" value={f.first_due} onChange={set('first_due')} /></label>
           <label>Notes<input value={f.notes} onChange={set('notes')} /></label>
         </div>

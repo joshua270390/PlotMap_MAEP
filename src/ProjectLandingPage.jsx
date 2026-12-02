@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import './ProjectLandingPage.css';
+import { BuilderPageView } from './landingBlocks.jsx';
 
 const text = value => value == null ? '' : String(value);
 const visible = value => text(value).trim().length > 0;
@@ -191,6 +192,12 @@ export default function ProjectLandingPage({ projectSlug, basePath = '', project
   );
   if (error) return <main className="lp-page"><div className="lp-state"><h1>Unable to load this project</h1><p>{error}</p></div></main>;
   if (!content) return <LegacyProjectLandingPage projectSlug={projectSlug} basePath={basePath} info={project} />;
+  // A page made in the Layout Landing builder replaces the default page for this project.
+  if (Array.isArray(content.builder?.rows) && content.builder.rows.length) {
+    return <BuilderPageView page={content.builder} ctx={{ slug: projectSlug, projectName: text(project?.name) || LEGACY_PROJECTS[projectSlug]?.name || text(content?.hero?.title) || projectSlug.replaceAll('_', ' '), layoutUrl: (basePath || '/' + projectSlug) + '/layout' }} />;
+  }
+  // Rows saved only with the builder (no old form fields) and an empty page fall back to the default page.
+  if (content.builder && !content.hero) return <LegacyProjectLandingPage projectSlug={projectSlug} basePath={basePath} info={project} />;
 
   return (
     <main className="lp-page">

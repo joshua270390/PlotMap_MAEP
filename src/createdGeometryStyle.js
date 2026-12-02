@@ -130,7 +130,7 @@ export function styleCreatedGeometry(geo) {
     ...geo, styled: true, P, bounds, textScale,
     G: { ...G, base: G.base || [], park: G.park || [], misc: G.misc || [], dash: (G.dash && G.dash.length) ? G.dash : lanes.map(l => 'M' + l.line[0].join(',') + 'L' + l.line[1].join(',')), trees },
     cars: geo.cars || lanes.filter(l => Math.hypot(l.line[1][0] - l.line[0][0], l.line[1][1] - l.line[0][1]) > W * 0.08).map(l => l.line),
-    carScale: Math.max(0.35, Math.min(1, W / 4000)),
+    carScale: geo.carScale || Math.max(0.35, Math.min(1, W / 4000)),
     mapClass: geo.mapClass || 'grace-map', showTrees: true, show3D: true,
   };
 }

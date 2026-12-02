@@ -62,3 +62,4 @@
 .emi-range{font-size:13px;color:#6b7280}.emi-paidtotal{margin-left:auto;font-size:18px;color:#0f3b33}.emi-paidtotal small{font-size:12px;color:#6b7280;font-weight:500}
 .emi-rno{font-family:ui-monospace,Menlo,monospace;font-size:12px}.emi-rowbtns{white-space:nowrap}.emi-rowbtns .emi-btn{width:auto;margin-left:6px}
 @media(max-width:640px){.emi-paidtotal{margin-left:0;width:100%}}
+.emi-paidbar select.emi-payer{min-width:220px;max-width:340px}

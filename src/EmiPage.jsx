@@ -144,7 +144,7 @@ function EmiDrawer({ row, projects, busy, post, onClose }) {
   const savePlan = () => run(() => (emiCalc ? post({ action: 'save-plan', project_id: row.projectId, plot_id: row.plotId, booking_id: row.booking?.id, ...f, emi_amount: emiCalc.emi }) : Promise.reject(new Error('Enter Total plot value, Advance (less than total) and Number of months.'))), 'EMI plan saved.').then(d => d && setEditPlan(false));
   const addPay = () => run(() => post({ action: 'add-payment', plan_id: p.id, ...pay }), d => 'Payment saved. Receipt ' + d.payment.receipt_no + '.').then(d => {
     if (!d) return;
-    setPay(v => ({ ...v, reference: '', note: '' }));
+    setPay(v => ({ ...v, amount: p?.emi_amount || '', reference: '', note: '' }));
     const all = [...row.pays, d.payment];
     openReceipt({ payment: d.payment, plan: p, plotNumber: plotNo, project: proj, summary: receiptSummary(p, all, d.payment) });
   });
@@ -162,6 +162,10 @@ function EmiDrawer({ row, projects, busy, post, onClose }) {
         <div><span>Next due</span><b>{sch.next ? fmtDate(sch.next.due) : 'Completed'}</b></div>
         <button className="emi-link" onClick={() => setEditPlan(true)}>Edit plan</button>
       </section>}
+      {sch && !editPlan && sch.advanceDue > 0 && <div className="emi-adv-note">
+        <p><b>Advance {inr(sch.advance)} is not fully recorded.</b> Paid counts only recorded payments, and they go to the advance first. If the customer already paid the advance, record it here with the date it was received.</p>
+        <button className="emi-btn" onClick={() => { setPay(v => ({ ...v, amount: String(sch.advance), note: 'Advance' })); setTimeout(() => document.getElementById('emi-pay-amount')?.focus(), 0); }}>Record advance {inr(sch.advance)}</button>
+      </div>}
 
       {editPlan && <section className="emi-card"><h3>{p ? 'Edit EMI plan' : 'Set EMI plan'}</h3>
         <div className="emi-grid">
@@ -180,7 +184,7 @@ function EmiDrawer({ row, projects, busy, post, onClose }) {
 
       {p && <section className="emi-card"><h3>Record payment</h3>
         <div className="emi-grid">
-          <label>Amount (₹)<input type="number" value={pay.amount} onChange={e => setPay(v => ({ ...v, amount: e.target.value }))} /></label>
+          <label>Amount (₹)<input id="emi-pay-amount" type="number" value={pay.amount} onChange={e => setPay(v => ({ ...v, amount: e.target.value }))} /></label>
           <label>Date<input type="date" value={pay.paid_on} onChange={e => setPay(v => ({ ...v, paid_on: e.target.value }))} /></label>
           <label>Mode<select value={pay.mode} onChange={e => setPay(v => ({ ...v, mode: e.target.value }))}>{['UPI', 'Cash', 'Bank', 'Cheque'].map(m => <option key={m}>{m}</option>)}</select></label>
           <label>UTR / reference<input value={pay.reference} onChange={e => setPay(v => ({ ...v, reference: e.target.value }))} /></label>

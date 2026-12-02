@@ -54,3 +54,5 @@
 .emi-drawer input.emi-calc{background:#f1f5f9;font-weight:700;color:#0f3b33;cursor:default}
 .emi-auto{font-size:10px;font-weight:700;color:#067647;background:#ecfdf3;border-radius:6px;padding:1px 6px;margin-left:4px}
 .emi-hint{display:block;margin-top:4px;font-size:11px;color:#6b7280;font-weight:400}
+
+.emi-adv-note{margin:0 0 14px;padding:12px 14px;border:1px solid #fcd34d;background:#fffbeb;border-radius:12px;color:#7c5a03;font-size:13px}.emi-adv-note p{margin:0 0 10px;line-height:1.45}.emi-adv-note .emi-btn{width:auto}

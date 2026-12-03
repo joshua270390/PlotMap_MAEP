@@ -19,3 +19,7 @@
 
 .ll-builder-mode .ll-savebar{justify-content:flex-start}
 .ll-builder-mode .ll-savebar span{margin-right:0;margin-left:6px}
+
+/* editor pages: savebar right under the editor, no big empty space at the bottom */
+.ll-builder-mode{padding-bottom:4px}.ll-builder-mode .ll-savebar{padding:10px 0 8px}
+.dashboard-content:has(.ll-builder-mode){padding-bottom:12px}

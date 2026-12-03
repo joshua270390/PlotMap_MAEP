@@ -26,6 +26,7 @@ function kindOf(c) {
   if (has(c, 'maep-stack')) return 'stack';
   if (has(c, 'lb-enquiry-card') || (tag(c) === 'form' && attr(c, 'data-maep-enquiry') != null)) return 'enquiry';
   if (has(c, 'lb-social')) return 'social';
+  if (has(c, 'lb-feature')) return 'feature';
   const t = tag(c), type = c.get('type');
   if (type === 'video') return 'video';
   if (type === 'image') return 'image';
@@ -39,13 +40,16 @@ function kindOf(c) {
   if (t === 'div' && !kids(c).length && /height/.test(JSON.stringify(c.getStyle?.() || {}))) return 'spacer';
   return '';
 }
+const ICONS = ['✓', '✔', '•', '★', '➜', '›', '◆', '✦', '♥', '☎', '✉', '📍', '🏠', '🌳', '🚗', '💧', '⚡', '🛣️', '🏫', '🏥', '🛕', '🛒', '🔒', '💰', '📄', '🌿', '☀️', '🏡'];
+const cssStr = v => '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+const fromCssStr = v => String(v || '').trim().replace(/^['"]|['"]$/g, '').replace(/\\([0-9a-f]{2,6})\s?/gi, (m, hx) => String.fromCodePoint(parseInt(hx, 16)));
 const TITLES = { accordion: 'Accordion', tabs: 'Tabs', carousel: 'Carousel', slider: 'Card slider', card: 'Advance card', stack: 'Stack', enquiry: 'Enquiry form', social: 'Social icons', video: 'Video', image: 'Image', location: 'Location map', plotmap: 'Plot map', whatsapp: 'WhatsApp button', call: 'Call button', button: 'Button / link', divider: 'Divider', list: 'List', heading: 'Title', text: 'Text', spacer: 'Spacer', gallery: 'Gallery', price: 'Price card', feature: 'Feature card', amenities: 'Amenities' };
 // Big modules win over small ones: clicking the question of an accordion edits the accordion.
 const OUTER = ['accordion', 'tabs', 'carousel', 'slider', 'card', 'enquiry', 'gallery', 'price', 'feature', 'amenities', 'social'];
 
 function moduleOf(sel) {
   const chain = [sel, ...(sel.parents?.() || [])];
-  let outer = chain.find(c => OUTER.includes(kindOf(c)));
+  let outer = chain.find(c => OUTER.includes(kindOf(c))) || chain.find(c => kindOf(c) === 'list');
   // A card inside a slider is edited from the slider (slides, images, texts in one place).
   if (outer && kindOf(outer) === 'card') outer = chain.find(c => ['slider', 'carousel'].includes(kindOf(c))) || outer;
   if (outer) return outer;
@@ -123,6 +127,36 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
   const btn = (text, onClick, extra = '') => h('button', { type: 'button', class: 'acp-btn ' + extra, onClick }, text);
   const section = (title, ...body) => h('div', { class: 'acp-sec' }, title ? h('div', { class: 'acp-sec-title' }, title) : null, ...body);
 
+  // Pick a symbol / emoji, or type any.
+  const iconPicker = (cur, onPick) => {
+    const custom = h('input', { type: 'text', placeholder: 'or type / paste any symbol or emoji', onInput: debounce(e => { const v = e.target.value.trim(); if (v) onPick(v); }, 250) });
+    if (!ICONS.includes(cur)) custom.value = cur || '';
+    return h('div', { class: 'acp-icons' }, h('span', { class: 'acp-lbl' }, 'Icon'),
+      h('div', { class: 'acp-icon-grid' }, ...ICONS.map(ic => btn(ic, () => { onPick(ic); render(); }, 'acp-ico' + (ic === cur ? ' on' : '')))), custom);
+  };
+  // List look: bullets or numbers, icon, colours, size, spacing, columns.
+  const listStyle = L => {
+    const st = L.getStyle?.() || {};
+    const ord = ['decimal', 'zero', 'alpha', 'roman'].find(k => has(L, 'maep-ord-' + k));
+    const icon = fromCssStr(st['--li-icon']) || '✓';
+    const shape = has(L, 'maep-ico-circle') ? 'circle' : has(L, 'maep-ico-square') ? 'square' : 'plain';
+    const ensure = () => { if (!has(L, 'maep-list')) L.addClass('maep-list'); };
+    const setOrd = v => run(() => { ensure(); L.removeClass(['maep-ord', 'maep-ord-decimal', 'maep-ord-zero', 'maep-ord-alpha', 'maep-ord-roman']); if (v !== 'none') L.addClass(['maep-ord', 'maep-ord-' + v]); });
+    const sty = obj => { ensure(); L.addStyle(obj); };
+    return section('List style',
+      h('div', { class: 'acp-seg' }, btn('• Unordered (icons)', () => setOrd('none'), ord ? '' : 'on'), btn('1. Ordered (numbers)', () => setOrd(ord || 'decimal'), ord ? 'on' : '')),
+      ord ? select('Number style', ord, [['decimal', '1. 2. 3.'], ['zero', '01 02 03'], ['alpha', 'a) b) c)'], ['roman', 'I. II. III.']], v => setOrd(v))
+        : iconPicker(icon, ic => sty({ '--li-icon': cssStr(ic) })),
+      h('div', { class: 'acp-grid2' },
+        field(ord ? 'Number colour' : 'Icon colour', st['--li-color'] || '#c9a14a', v => sty({ '--li-color': v }), { type: 'color' }),
+        field(ord ? 'Number size (px)' : 'Icon size (px)', parseInt(st['--li-size']) || 16, v => sty({ '--li-size': (Number(v) || 16) + 'px' }), { type: 'number' }),
+        select('Icon background', shape, [['plain', 'None'], ['circle', 'Circle'], ['square', 'Rounded square']], v => run(() => { ensure(); L.removeClass(['maep-ico-circle', 'maep-ico-square']); if (v !== 'plain') L.addClass('maep-ico-' + v); })),
+        shape !== 'plain' ? field('Background colour', st['--li-bg'] || '#f3ead2', v => sty({ '--li-bg': v }), { type: 'color' }) : null,
+        field('Gap between items (px)', parseInt(st['--li-gap']) || 10, v => sty({ '--li-gap': (Number(v) || 0) + 'px' }), { type: 'number' }),
+        field('Icon to text space (px)', parseInt(st['--li-space']) || 10, v => sty({ '--li-space': (Number(v) || 0) + 'px' }), { type: 'number' }),
+        select('Columns (computer)', String(st['--li-cols'] || '1'), [['1', '1'], ['2', '2'], ['3', '3']], v => sty({ '--li-cols': v }))),
+      has(L, 'maep-list') ? null : h('p', { class: 'acp-hint' }, 'Changing any option switches this list to the icon style.'));
+  };
   const imageField = (label, getSrc, setSrc) => {
     const src = getSrc() || '';
     const real = /^(https?:|\/|data:image\/(png|jpe?g|webp|gif))/i.test(src);
@@ -293,14 +327,44 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
       const head = outer ? textItems(outer).filter(it => !lis.some(li => li === it.comp || it.comp.parents().includes(li))) : [];
       return [
         head.length ? section('Heading', ...head.map(it => field(labelOf(it.comp), readText(it), v => writeText(it, v)))) : null,
-        repeater('Items', listComp, lis, li => { const it = textItems(li)[0] || { comp: li, mode: 'text' }; return [field('Text', readText(it), v => writeText(it, v))]; }, {
+        listStyle(listComp),
+        repeater('Items', listComp, lis, li => { const it = textItems(li)[0] || { comp: li, mode: 'text' }; return [field('Text', readText(it), v => writeText(it, v), { multiline: readText(it).length > 40 })]; }, {
           addLabel: '+ Add item',
           onAdd: () => { const last = lis[lis.length - 1]; const cl = last ? last.clone() : null; if (cl) { listComp.append(cl); cl.components('New item'); } else listComp.append('<li>New item</li>'); },
         }),
       ];
     },
     price(root) { return [textFields(root, { title: 'Price card texts' })]; },
-    feature(root) { return [textFields(root, { title: 'Feature card texts' })]; },
+    feature(root) {
+      const mk = kids(root).find(c => tag(c) === 'b' || attr(c, 'data-marker') != null || c.get('name') === 'Number');
+      if (!mk) return [textFields(root, { title: 'Feature card texts' })];
+      const mode = attr(mk, 'data-marker') || 'number';
+      const st = mk.getStyle?.() || {};
+      const setMode = m => run(() => {
+        if (m === 'number') { mk.removeClass('maep-feat-ico'); mk.addAttributes({ 'data-marker': 'number' }); mk.components(esc(attr(mk, 'data-number') || '01')); mk.addStyle({ display: '' }); }
+        else if (m === 'none') { mk.addAttributes({ 'data-marker': 'none' }); mk.addStyle({ display: 'none' }); }
+        else {
+          if (mode === 'number') mk.addAttributes({ 'data-number': (mk.getEl?.()?.textContent || '01').trim() });
+          mk.addClass('maep-feat-ico'); mk.addAttributes({ 'data-marker': m }); mk.addStyle({ display: '' });
+          if (m === 'icon') mk.components(attr(mk, 'data-icon') || '★');
+          else mk.components('<img src="' + (attr(mk, 'data-img') || 'https://placehold.co/96x96?text=Icon') + '" alt="">');
+        }
+      });
+      const mkText = { comp: mk, mode: 'text' };
+      return [
+        section('Top marker',
+          h('div', { class: 'acp-seg' }, ...[['number', 'Number'], ['icon', 'Icon'], ['image', 'Image icon'], ['none', 'None']].map(([v, l]) => btn(l, () => setMode(v), mode === v ? 'on' : ''))),
+          mode === 'number' ? field('Number / text', readText(mkText), v => { writeText(mkText, v); mk.addAttributes({ 'data-number': v }); }) : null,
+          mode === 'icon' ? iconPicker(attr(mk, 'data-icon') || (mk.getEl?.()?.textContent || '★').trim(), ic => { mk.addAttributes({ 'data-icon': ic }); mk.components(esc(ic)); }) : null,
+          mode === 'image' ? imageField('Icon image', () => attr(mk, 'data-img') || '', v => { mk.addAttributes({ 'data-img': v }); mk.components('<img src="' + esc(v) + '" alt="">'); }) : null,
+          ['icon', 'image'].includes(mode) ? h('div', { class: 'acp-grid2' },
+            field('Icon colour', st['--fi-color'] || '#c9a14a', v => mk.addStyle({ '--fi-color': v }), { type: 'color' }),
+            field('Circle colour', st['--fi-bg'] || '#f3ead2', v => mk.addStyle({ '--fi-bg': v }), { type: 'color' }),
+            field('Icon size (px)', parseInt(st['--fi-size']) || 28, v => mk.addStyle({ '--fi-size': (Number(v) || 28) + 'px' }), { type: 'number' }),
+            select('Shape', st['--fi-radius'] === '12px' ? 'rounded' : st['--fi-radius'] === '0' ? 'none' : 'circle', [['circle', 'Circle'], ['rounded', 'Rounded square'], ['none', 'No background']], v => mk.addStyle(v === 'none' ? { '--fi-radius': '0', '--fi-bg': 'transparent' } : { '--fi-radius': v === 'rounded' ? '12px' : '50%', '--fi-bg': st['--fi-bg'] && st['--fi-bg'] !== 'transparent' ? st['--fi-bg'] : '#f3ead2' }))) : null),
+        textFields(root, { title: 'Feature card texts', skip: [mk] }),
+      ];
+    },
     heading(root) {
       const t = tag(root);
       return [

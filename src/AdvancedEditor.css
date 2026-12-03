@@ -132,3 +132,14 @@
 .adv .adv-tlb-svg svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .adv .adv-deep{letter-spacing:-3px;padding-right:12px}
 .adv-toast{margin-left:auto;margin-right:12px;background:#0f172a;color:#fff;font-size:12px;font-weight:600;padding:7px 12px;border-radius:8px;box-shadow:0 6px 18px rgba(15,23,42,.2);max-width:360px}
+.acp-seg{display:flex;border:1px solid #d6dde8;border-radius:8px;overflow:hidden;background:#fff}
+.acp-seg .acp-btn{flex:1;border:0;border-left:1px solid #e3e8ef;background:#fff;color:#334155;font-size:12px;font-weight:600;padding:7px 4px;border-radius:0}
+.acp-seg .acp-btn:first-child{border-left:0}
+.acp-seg .acp-btn.on{background:#1f4d3d;color:#fff}
+.acp-grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.acp-icons{display:flex;flex-direction:column;gap:6px}
+.acp-icon-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.acp-ico{border:1px solid #d6dde8;background:#fff;height:30px;font-size:15px;padding:0;color:#0f172a}
+.acp-ico:hover{background:#f1f5f9}
+.acp-ico.on{border-color:#1f4d3d;background:#e0efe7;box-shadow:inset 0 0 0 1px #1f4d3d}
+.acp-icons>input{border:1px solid #d6dde8;border-radius:8px;padding:7px 9px;font-size:12px;color:#0f172a;background:#fff}

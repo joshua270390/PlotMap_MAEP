@@ -139,13 +139,16 @@ export default async function handler(request) {
       let signed = await sign();
       let data = await signed.json().catch(() => ({}));
       // First upload ever: create the public image bucket, then sign again.
-      if (!signed.ok && /bucket|not.?found/i.test(String(data?.message || data?.error || "") + signed.status)) {
-        await fetch(cfg.url + "/storage/v1/bucket", {
+      // ("Bucket not found" / "The related resource does not exist", depending on the Supabase version.)
+      if (!signed.ok) {
+        const made = await fetch(cfg.url + "/storage/v1/bucket", {
           method: "POST", headers: auth, signal: AbortSignal.timeout(15000),
           body: JSON.stringify({ id: cfg.mediaBucket, name: cfg.mediaBucket, public: true, file_size_limit: 8 * 1024 * 1024, allowed_mime_types: ["image/png", "image/jpeg", "image/webp", "image/gif"] }),
         }).catch(() => null);
+        if (made && !made.ok) { const m = await made.json().catch(() => ({})); data.bucketError = m?.message || m?.error || ("HTTP " + made.status); }
         signed = await sign();
-        data = await signed.json().catch(() => ({}));
+        const again = await signed.json().catch(() => ({}));
+        data = { ...again, bucketError: data.bucketError };
       }
       // Supabase answers { url: "/object/upload/sign/<bucket>/<path>?token=…" } (older versions: { token }).
       const token = data.token || (String(data.url || "").match(/[?&]token=([^&]+)/) || [])[1];
@@ -153,7 +156,7 @@ export default async function handler(request) {
         const missing = /bucket/i.test(String(data?.message || data?.error || ""));
         return json({ ok: false, error: missing
           ? "Image storage is not set up yet. Run supabase/migrations/20261202_landing_media.sql in the Supabase SQL Editor."
-          : "Could not prepare the image upload. " + String(data?.message || data?.error || "").slice(0, 120) }, 502);
+          : "Could not prepare the image upload. " + String(data?.message || data?.error || "").slice(0, 120) + (data?.bucketError ? " (bucket: " + String(data.bucketError).slice(0, 80) + ")" : "") }, 502);
       }
       return json({
         ok: true,

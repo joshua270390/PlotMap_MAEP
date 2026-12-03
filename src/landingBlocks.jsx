@@ -197,7 +197,7 @@ export function BuilderPageView({ page, ctx }) {
   return <main className="lb-page" style={{ background: st.bg, color: st.textColor, fontFamily: st.font }}>
     {(page.rows || []).map(row => <section key={row.id} className="lb-row" style={rowStyle(row)}>
       <div className="lb-row-inner" style={innerStyle(row, st)}>
-        {row.cols.map(col => <div key={col.id} className="lb-col" style={{ flexBasis: col.width + '%' }}>
+        {row.cols.map(col => <div key={col.id} className="lb-col" style={{ flexBasis: col.width + '%', '--w': col.width + '%' }}>
           {col.blocks.map(b => <div key={b.id} className="lb-block" style={{ paddingTop: (b.style?.padY ?? 8) + 'px', paddingBottom: (b.style?.padY ?? 8) + 'px' }}><Block block={b} ctx={c} /></div>)}
         </div>)}
       </div>

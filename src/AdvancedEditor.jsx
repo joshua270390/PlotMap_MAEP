@@ -89,6 +89,16 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     editor.on('load', () => { if (start) emit(); });
     editor.on('component:selected', () => { setSelected(true); setTab('styling'); });
     editor.on('component:deselected', () => setSelected(Boolean(editor.getSelected())));
+    // On a narrow screen (or browser zoom) the desktop canvas can be under 760 px, which would
+    // switch the page to its mobile layout. In Desktop view keep the desktop columns.
+    const keepDesktop = () => {
+      const doc = editor.Canvas.getDocument(); if (!doc?.head) return;
+      let st = doc.getElementById('adv-desktop');
+      if (!st) { st = doc.createElement('style'); st.id = 'adv-desktop'; doc.head.appendChild(st); }
+      const mobile = /mobile/i.test(String(editor.getDevice()));
+      st.textContent = mobile ? '' : '@media (max-width:760px){.lb-row-inner,.maep-row{flex-direction:row!important}.lb-col,.maep-col{width:auto!important}.lb-col{flex-basis:var(--w,auto)!important}}';
+    };
+    editor.on('canvas:frame:load', keepDesktop); editor.on('load', keepDesktop); editor.on('change:device', () => setTimeout(keepDesktop, 50));
     return () => { clearTimeout(timer); editor.destroy(); edRef.current = null; };
   }, []);
 

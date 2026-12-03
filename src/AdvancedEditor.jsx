@@ -8,28 +8,29 @@ import { BuilderPageView } from './landingBlocks.jsx';
 import lbCss from './landingBlocks.css?inline';
 import './LandingBuilder.css';
 import './AdvancedEditor.css';
+import { WIDGET_CSS, wireWidgets, widgetBlocks } from './maepWidgets.js';
 
 const ROW_CSS = '.maep-row{display:flex;gap:16px;box-sizing:border-box}.maep-col{flex:1 1 0;min-width:0;min-height:60px;padding:12px;box-sizing:border-box}@media(max-width:760px){.maep-row{flex-direction:column}.maep-col{width:100%}}';
 
 // Static HTML of a builder page, to start the advanced editor from what is already there.
 export function seedFromBuilder(page, ctx) {
   const html = page?.rows?.length ? renderToStaticMarkup(<BuilderPageView page={page} ctx={ctx} />) : '<main class="lb-page" style="background:#f6f3ec;color:#1f2a37;padding:60px 24px;text-align:center"><h1>' + (ctx.projectName || 'New page') + '</h1><p>Drag blocks from the right to build this page.</p></main>';
-  return { html, css: lbCss + '\n' + ROW_CSS };
+  return { html, css: lbCss + '\n' + ROW_CSS + '\n' + WIDGET_CSS };
 }
 
 const col = (w = 1) => `<div class="maep-col" style="flex:${w} 1 0"></div>`;
-const row = ws => `<div class="maep-row" style="padding:12px">${ws.map(col).join('')}</div>`;
+const row = ws => `<div class="maep-row" data-gjs-name="Row" style="padding:12px">${ws.map(col).join('')}</div>`;
 const icon = s => `<span class="adv-ico">${s}</span>`;
 
 function addBlocks(editor, ctx) {
   const bm = editor.BlocksManager || editor.BlockManager;
   const phone = '8838286576';
   const add = (id, label, media, category, content) => bm.add(id, { label, media: icon(media), category, content });
-  add('section', 'Section', '▭', 'Layout', `<section style="padding:48px 24px"><div style="max-width:1120px;margin:0 auto">${row([1])}</div></section>`);
-  add('container', 'Container', '▢', 'Layout', `<div style="max-width:1120px;margin:0 auto;padding:20px;min-height:80px"></div>`);
+  add('section', 'Section', '▭', 'Layout', `<section data-gjs-name="Section" style="padding:48px 24px"><div data-gjs-name="Container" style="max-width:1120px;margin:0 auto">${row([1])}</div></section>`);
+  add('container', 'Container', '▢', 'Layout', `<div data-gjs-name="Container" style="max-width:1120px;margin:0 auto;padding:20px;min-height:80px"></div>`);
   [['r1', '1 Column', [1]], ['r2', '2 Columns', [1, 1]], ['r3', '3 Columns', [1, 1, 1]], ['r4', '4 Columns', [1, 1, 1, 1]], ['r12', '1 : 2 Columns', [1, 2]], ['r21', '2 : 1 Columns', [2, 1]], ['r121', '1 : 2 : 1 Columns', [1, 2, 1]]]
     .forEach(([id, label, ws]) => add(id, label, '▥', 'Layout', row(ws)));
-  add('grid', 'Grid', '▦', 'Layout', `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;padding:16px">${col()}${col()}${col()}</div>`);
+  add('grid', 'Grid', '▦', 'Layout', `<div data-gjs-name="Grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;padding:16px">${col()}${col()}${col()}</div>`);
   add('heading', 'Title', 'T', 'Basic', '<h2 style="margin:0;font-size:34px">Your heading here</h2>');
   add('text', 'Text', '≡', 'Basic', '<p style="line-height:1.6">Write a few lines about this project.</p>');
   add('image', 'Image', '▣', 'Basic', { type: 'image', style: { 'max-width': '100%', 'border-radius': '14px' }, activate: true });
@@ -37,8 +38,8 @@ function addBlocks(editor, ctx) {
   add('button', 'Button', '⬭', 'Basic', `<a href="${ctx.layoutUrl}" style="display:inline-block;padding:14px 26px;background:#0f3b33;color:#fff;border-radius:30px;font-weight:700;text-decoration:none">View Layout</a>`);
   add('spacer', 'Spacer', '↕', 'Basic', '<div style="height:40px"></div>');
   add('divider', 'Divider', '—', 'Basic', '<hr style="border:0;border-top:1px solid #d9d3c4;margin:16px 0">');
-  add('accordion', 'FAQ', '?', 'Basic', '<details style="padding:14px 0;border-bottom:1px solid #e5e7eb"><summary style="font-weight:700;cursor:pointer">Frequently asked question</summary><p>Add your answer here.</p></details>');
   add('gallery', 'Gallery', '▤', 'Basic', `<div class="maep-row" style="padding:12px">${[1, 2, 3].map(() => '<div class="maep-col"><img src="https://placehold.co/600x400?text=Site+photo" style="width:100%;border-radius:12px"/></div>').join('')}</div>`);
+  widgetBlocks().forEach(([id, label, media, html]) => add(id, label, media, 'Interactive', html));
   add('plotmap', 'Plot Map', '▦', 'Real Estate', `<iframe src="${ctx.layoutUrl}" title="Plot map" style="width:100%;height:560px;border:0;border-radius:16px"></iframe>`);
   add('location', 'Location', '⌖', 'Real Estate', `<iframe src="https://maps.google.com/maps?q=${encodeURIComponent(ctx.location || ctx.projectName || 'Madurai')}&z=14&output=embed" title="Location" style="width:100%;height:360px;border:0;border-radius:16px"></iframe>`);
   add('price', 'Price Card', '₹', 'Real Estate', '<div style="padding:24px;background:#f0f5ec;text-align:center;border-radius:14px"><h2 style="margin:0">₹299 / sq.ft</h2><p>Project price</p></div>');
@@ -60,6 +61,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     const editor = grapesjs.init({
       container: canvasRef.current, height: '100%', width: 'auto', fromElement: false, storageManager: false,
       panels: { defaults: [] },
+      colorPicker: { appendTo: 'parent', offset: { top: 28, left: 0 } },
       blockManager: { appendTo: blocksRef.current },
       layerManager: { appendTo: layersRef.current },
       styleManager: { appendTo: stylesRef.current },
@@ -75,7 +77,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       },
       ...(start ? { components: start.html || '', style: start.css || '' } : { projectData: initial.project }),
     });
-    edRef.current = editor;
+    edRef.current = editor; if (import.meta.env.DEV || window.__maepTest) window.__maepEditor = editor;
     addBlocks(editor, ctx);
     // Editor-only: let the canvas page scroll even though the map app locks scrolling.
     const scrollFix = () => { const doc = editor.Canvas.getDocument(); if (!doc?.head || doc.getElementById('adv-scroll')) return; const st = doc.createElement('style'); st.id = 'adv-scroll'; st.textContent = 'html{overflow-y:auto!important;height:100%!important}body{overflow-y:visible!important;height:auto!important;min-height:100%!important}iframe{pointer-events:none}'; doc.head.appendChild(st);
@@ -83,11 +85,58 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       document.querySelectorAll('link[rel="stylesheet"][href*="fonts.googleapis"]').forEach(l => { const c = doc.createElement('link'); c.rel = 'stylesheet'; c.href = l.href; doc.head.appendChild(c); });
       const font = getComputedStyle(document.body).fontFamily; const f = doc.createElement('style'); f.textContent = 'body{font-family:' + font + '}'; doc.head.appendChild(f); };
     editor.on('canvas:frame:load', scrollFix); editor.on('load', scrollFix);
+    // Clear names in the hover badge and Layers: Section, Container, Column 1, Column 2 …
+    const CLASS_NAMES = [['lb-page', 'Page'], ['lb-row-inner', 'Container'], ['lb-row', 'Section'], ['maep-row', 'Row'], ['lb-feature', 'Feature card'], ['lb-enquiry-card', 'Enquiry form'], ['lb-enquiry', 'Form'], ['lb-button-wrap', 'Button'], ['lb-text', 'Text'], ['lb-image', 'Image'], ['lb-embed', 'Map'], ['lb-video', 'Video'], ['lb-social', 'Social icons'], ['lb-block', 'Block']];
+    const nameOf = (c, i) => {
+      const cls = c.getClasses ? c.getClasses().map(x => (typeof x === 'string' ? x : x.get?.('name'))) : [];
+      if (cls.includes('lb-col') || cls.includes('maep-col')) return 'Column ' + (i + 1);
+      const hit = CLASS_NAMES.find(([k]) => cls.includes(k)); if (hit) return hit[1];
+      const tag = c.get('tagName');
+      if (tag === 'section') return 'Section';
+      if (tag === 'div' && /grid/.test(String(c.getStyle?.()?.display || ''))) return 'Grid';
+      return '';
+    };
+    let naming;
+    const nameAll = () => { clearTimeout(naming); naming = setTimeout(() => {
+      const walk = comp => {
+        let colIndex = 0;
+        comp.components().forEach(child => {
+          const isCol = (child.getClasses?.() || []).some(x => ['lb-col', 'maep-col'].includes(typeof x === 'string' ? x : x.get?.('name')));
+          const auto = nameOf(child, isCol ? colIndex++ : 0);
+          if (auto && (!child.get('name') || child.get('maepAutoName'))) { if (child.get('name') !== auto) child.set({ name: auto, maepAutoName: true }, { silent: true }); }
+          walk(child);
+        });
+      };
+      walk(editor.getWrapper());
+      editor.LayerManager?.render?.();
+    }, 120); };
+    editor.on('load', () => {
+      const css = editor.getCss() || '';
+      if (!css.includes('.maep-row')) editor.addStyle(ROW_CSS);
+      if (!css.includes('.maep-tab-panel')) editor.addStyle(WIDGET_CSS);
+      nameAll();
+    });
+    editor.on('component:add', nameAll); editor.on('component:remove', nameAll); editor.on('sorter:drag:end', nameAll);
+    let unwire = () => {};
+    editor.on('canvas:frame:load', () => { unwire(); unwire = wireWidgets(editor.Canvas.getDocument()?.body); });
     let timer;
     const emit = () => { clearTimeout(timer); timer = setTimeout(() => onChange({ project: editor.getProjectData(), html: editor.getHtml(), css: editor.getCss() }), 400); };
     editor.on('update', emit);
     editor.on('load', () => { if (start) emit(); });
-    editor.on('component:selected', () => { setSelected(true); setTab('styling'); });
+    editor.on('component:selected', comp => {
+      setSelected(true); setTab('styling');
+      // Clicking a tab button in the editor shows that tab's content, so each tab can be edited.
+      const has = (c, k) => (c?.getClasses?.() || []).includes(k);
+      const tabBtn = has(comp, 'maep-tab') ? comp : has(comp?.parent?.(), 'maep-tab') ? comp.parent() : null;
+      if (tabBtn) {
+        const list = tabBtn.parent(), box = list?.parent();
+        const tabs = list ? list.components().filter(c => has(c, 'maep-tab')) : [];
+        const panels = box?.components().find(c => has(c, 'maep-tab-panels'))?.components().filter(c => has(c, 'maep-tab-panel')) || [];
+        const i = tabs.indexOf(tabBtn);
+        tabs.forEach((t, k) => (k === i ? t.addClass('is-active') : t.removeClass('is-active')));
+        panels.forEach((p, k) => (k === i ? p.addClass('is-active') : p.removeClass('is-active')));
+      }
+    });
     editor.on('component:deselected', () => setSelected(Boolean(editor.getSelected())));
     // On a narrow screen (or browser zoom) the desktop canvas can be under 760 px, which would
     // switch the page to its mobile layout. In Desktop view keep the desktop columns.
@@ -99,7 +148,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       st.textContent = mobile ? '' : '@media (max-width:760px){.lb-row-inner,.maep-row{flex-direction:row!important}.lb-col,.maep-col{width:auto!important}.lb-col{flex-basis:var(--w,auto)!important}}';
     };
     editor.on('canvas:frame:load', keepDesktop); editor.on('load', keepDesktop); editor.on('change:device', () => setTimeout(keepDesktop, 50));
-    return () => { clearTimeout(timer); editor.destroy(); edRef.current = null; };
+    return () => { unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
   }, []);
 
   const ed = () => edRef.current;

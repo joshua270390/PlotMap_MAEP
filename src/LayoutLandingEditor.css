@@ -17,5 +17,5 @@
 .ll-modes button.on{background:#0f3b33;border-color:#0f3b33;color:#fff}
 .ll-modes span{font-size:12px;color:#64748b;margin-left:6px}
 
-.ll-modes .ll-top-save{margin-left:auto;height:34px;padding:0 16px;background:#244f40;color:#fff;border:0}
-.ll-builder-mode .ll-savebar{padding-right:210px}
+.ll-builder-mode .ll-savebar{justify-content:flex-start}
+.ll-builder-mode .ll-savebar span{margin-right:0;margin-left:6px}

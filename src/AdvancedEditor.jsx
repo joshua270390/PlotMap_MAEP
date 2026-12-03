@@ -8,7 +8,8 @@ import { BuilderPageView } from './landingBlocks.jsx';
 import lbCss from './landingBlocks.css?inline';
 import './LandingBuilder.css';
 import './AdvancedEditor.css';
-import { WIDGET_CSS, wireWidgets, widgetBlocks } from './maepWidgets.js';
+import { mountContentPanel } from './advContent.js';
+import { WIDGET_CSS, PER_CSS, wireWidgets, widgetBlocks } from './maepWidgets.js';
 
 const STACK_CSS = '.maep-stack{display:flex;box-sizing:border-box;min-height:40px}.maep-stack>*{min-width:0}@media(max-width:760px){.maep-stack-m{flex-direction:column!important;align-items:stretch!important}}';
 const ROW_CSS = '.maep-row{display:flex;gap:16px;box-sizing:border-box}.maep-col{flex:1 1 0;min-width:0;min-height:60px;padding:12px;box-sizing:border-box}@media(max-width:760px){.maep-row{flex-direction:column}.maep-col{width:100%}}';
@@ -40,22 +41,22 @@ function addBlocks(editor, ctx) {
   add('image', 'Image', '▣', 'Basic', { type: 'image', style: { 'max-width': '100%', 'border-radius': '14px' }, activate: true });
   add('video', 'Video', '▶', 'Basic', { type: 'video', provider: 'yt', videoId: '', style: { width: '100%', height: '360px' } });
   add('button', 'Button', '⬭', 'Basic', `<a href="${ctx.layoutUrl}" style="display:inline-block;padding:14px 26px;background:#0f3b33;color:#fff;border-radius:30px;font-weight:700;text-decoration:none">View Layout</a>`);
-  add('spacer', 'Spacer', '↕', 'Basic', '<div style="height:40px"></div>');
+  add('spacer', 'Spacer', '↕', 'Basic', '<div data-maep="spacer" data-gjs-name="Spacer" style="height:40px"></div>');
   add('divider', 'Divider', '—', 'Basic', '<hr style="border:0;border-top:1px solid #d9d3c4;margin:16px 0">');
-  add('gallery', 'Gallery', '▤', 'Basic', `<div class="maep-row" style="padding:12px">${[1, 2, 3].map(() => '<div class="maep-col"><img src="https://placehold.co/600x400?text=Site+photo" style="width:100%;border-radius:12px"/></div>').join('')}</div>`);
+  add('gallery', 'Gallery', '▤', 'Basic', `<div class="maep-row" data-maep="gallery" data-gjs-name="Gallery" style="padding:12px">${[1, 2, 3].map(() => '<div class="maep-col"><img src="https://placehold.co/600x400?text=Site+photo" style="width:100%;border-radius:12px"/></div>').join('')}</div>`);
   widgetBlocks().forEach(([id, label, media, html]) => add(id, label, media, 'Interactive', html));
   add('plotmap', 'Plot Map', '▦', 'Real Estate', `<iframe src="${ctx.layoutUrl}" title="Plot map" style="width:100%;height:560px;border:0;border-radius:16px"></iframe>`);
   add('location', 'Location', '⌖', 'Real Estate', `<iframe src="https://maps.google.com/maps?q=${encodeURIComponent(ctx.location || ctx.projectName || 'Madurai')}&z=14&output=embed" title="Location" style="width:100%;height:360px;border:0;border-radius:16px"></iframe>`);
-  add('price', 'Price Card', '₹', 'Real Estate', '<div style="padding:24px;background:#f0f5ec;text-align:center;border-radius:14px"><h2 style="margin:0">₹299 / sq.ft</h2><p>Project price</p></div>');
-  add('feature', 'Feature Card', '★', 'Real Estate', '<div style="padding:26px;background:#fff;border-radius:18px;box-shadow:0 10px 30px rgba(15,23,42,.06)"><b style="font-size:26px;color:#c9a14a">01</b><h3>Feature title</h3><p>Short description of this benefit.</p></div>');
-  add('amenities', 'Amenities', '✓', 'Real Estate', '<div style="padding:20px"><h2>Project Amenities</h2><ul><li>Road access</li><li>Compound wall</li><li>Street lights</li></ul></div>');
+  add('price', 'Price Card', '₹', 'Real Estate', '<div data-maep="price" data-gjs-name="Price card" style="padding:24px;background:#f0f5ec;text-align:center;border-radius:14px"><h2 data-gjs-name="Price" style="margin:0">₹299 / sq.ft</h2><p data-gjs-name="Price label">Project price</p></div>');
+  add('feature', 'Feature Card', '★', 'Real Estate', '<div data-maep="feature" data-gjs-name="Feature card" style="padding:26px;background:#fff;border-radius:18px;box-shadow:0 10px 30px rgba(15,23,42,.06)"><b data-gjs-name="Number" style="font-size:26px;color:#c9a14a">01</b><h3 data-gjs-name="Title">Feature title</h3><p data-gjs-name="Description">Short description of this benefit.</p></div>');
+  add('amenities', 'Amenities', '✓', 'Real Estate', '<div data-maep="amenities" data-gjs-name="Amenities" style="padding:20px"><h2>Project Amenities</h2><ul><li>Road access</li><li>Compound wall</li><li>Street lights</li></ul></div>');
   add('enquiry', 'Enquiry Form', '✉', 'Contact', `<div class="lb-enquiry-card" style="background:#fff;border-radius:18px"><form class="lb-enquiry" data-maep-enquiry="" data-whatsapp="${phone}" data-project="${ctx.projectName}"><h3>Get plot details</h3><label>Your name<input name="name"/></label><label>Phone / WhatsApp<input name="phone" type="tel"/></label><label>Plot size<select name="size"><option value="">Select</option><option>600 sq.ft</option><option>900 sq.ft</option><option>1200 sq.ft</option><option>1500+ sq.ft</option></select></label><button type="submit">Send on WhatsApp</button></form></div>`);
   add('whatsapp', 'WhatsApp', '✆', 'Contact', `<a href="https://wa.me/91${phone}" target="_blank" style="display:inline-block;padding:14px 26px;background:#25d366;color:#fff;border-radius:30px;font-weight:700;text-decoration:none">WhatsApp us</a>`);
   add('call', 'Call', '☎', 'Contact', `<a href="tel:+91${phone}" style="display:inline-block;padding:14px 26px;background:#c9a14a;color:#1b1b1b;border-radius:30px;font-weight:700;text-decoration:none">Call now</a>`);
 }
 
 export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicPath, onChange }) {
-  const canvasRef = useRef(null), blocksRef = useRef(null), layersRef = useRef(null), stylesRef = useRef(null), traitsRef = useRef(null), selRef = useRef(null);
+  const contentRef = useRef(null), canvasRef = useRef(null), blocksRef = useRef(null), layersRef = useRef(null), stylesRef = useRef(null), traitsRef = useRef(null), selRef = useRef(null);
   const edRef = useRef(null);
   const [tab, setTab] = useState('contents'), [sub, setSub] = useState('blocks');
   const [device, setDevice] = useState('desktop'), [preview, setPreview] = useState(false), [selected, setSelected] = useState(false);
@@ -84,6 +85,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     setTimeout(() => canvasRef.current?.closest('.lbe')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
     edRef.current = editor; if (import.meta.env.DEV || window.__maepTest) window.__maepEditor = editor;
     addBlocks(editor, ctx);
+    const unmountContent = mountContentPanel(editor, contentRef.current, { upload, ctx: { ...ctx, phone: '8838286576' } });
     // Flex layout options, always visible (GrapesJS hides its Flex sector until display is flex).
     const SM = editor.StyleManager;
     const opt = (...ids) => ids.map(([id, label]) => ({ id, label }));
@@ -262,6 +264,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       if (!css.includes('.maep-row')) editor.addStyle(ROW_CSS);
       if (!css.includes('.maep-stack-m')) editor.addStyle(STACK_CSS);
       if (!css.includes('.maep-tab-panel')) editor.addStyle(WIDGET_CSS);
+      else if (!css.includes('.maep-per-2')) editor.addStyle(PER_CSS);
       nameAll();
     });
     editor.on('component:add', nameAll); editor.on('component:remove', nameAll); editor.on('sorter:drag:end', nameAll);
@@ -326,7 +329,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     };
     const ro = new ResizeObserver(() => fitDesktop()); if (canvasRef.current) ro.observe(canvasRef.current);
     editor.on('load', () => setTimeout(fitDesktop, 50)); editor.on('change:device', () => setTimeout(fitDesktop, 60));
-    return () => { tbObs?.disconnect(); clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); panelEl?.removeEventListener('input', onLive); panelEl?.removeEventListener('click', onSwatch); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
+    return () => { unmountContent(); tbObs?.disconnect(); clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); panelEl?.removeEventListener('input', onLive); panelEl?.removeEventListener('click', onSwatch); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
   }, []);
 
   const ed = () => edRef.current;
@@ -359,6 +362,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
         </div>
         <div className="lbe-panel-body" style={tab === 'styling' ? undefined : { display: 'none' }}>
           {!selected && <p className="lbe-hint">Click any element on the page to style it: colours, fonts, spacing, size, borders, background and layout.</p>}
+          <div ref={contentRef} className="adv-content" />
           <div className="adv-device-note" style={selected ? undefined : { display: 'none' }}>Styles you set now apply to <b>{{ desktop: 'Desktop (all screens)', tablet: 'Tablet (≤ 992 px)', mobile: 'Mobile (≤ 760 px)' }[device]}</b>. Switch Desktop / Tablet / Mobile above to style each one.</div>
           <div className="adv-label" style={selected ? undefined : { display: 'none' }}>Settings</div>
           <div ref={traitsRef} className="adv-traits" />

@@ -1,6 +1,8 @@
 // Interactive pieces for Advanced editor pages: accordion, tabs, carousel/slider, cards.
 // The same CSS goes into the page; the same click handling runs in the editor canvas and on the public page.
 
+const PER_CSS_TEXT = '.maep-per-2 .maep-slide{flex:0 0 calc((100% - 16px)/2)}.maep-per-3 .maep-slide{flex:0 0 calc((100% - 32px)/3)}.maep-per-4 .maep-slide{flex:0 0 calc((100% - 48px)/4)}@media(max-width:760px){.maep-slider.maep-per-2 .maep-slide,.maep-slider.maep-per-3 .maep-slide,.maep-slider.maep-per-4 .maep-slide{flex:0 0 85%}}';
+export const PER_CSS = PER_CSS_TEXT;
 export const WIDGET_CSS = `
 .maep-acc{display:grid;gap:10px}
 .maep-acc details{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:0 18px}
@@ -33,6 +35,7 @@ export const WIDGET_CSS = `
 .maep-card-body h3{margin:0;font-size:20px}
 .maep-card-body p{margin:0;line-height:1.55;color:#5b6573;flex:1}
 .maep-card-btn{align-self:flex-start;display:inline-block;padding:11px 20px;background:#0f3b33;color:#fff;border-radius:30px;font-weight:700;text-decoration:none}
+${PER_CSS_TEXT}
 @media(max-width:760px){.maep-tabs-v{flex-direction:column}.maep-tabs-v .maep-tab-list{flex:none;flex-direction:row}.maep-slider .maep-slide{flex:0 0 85%}}
 `;
 

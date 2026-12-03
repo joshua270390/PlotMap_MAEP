@@ -1,0 +1,32 @@
+/* GrapesJS panels themed to match the Layout Landing builder */
+.adv .gjs-one-bg{background:#fff}
+.adv .gjs-two-color{color:#334155}
+.adv .gjs-three-bg{background:#2563eb;color:#fff}
+.adv .gjs-four-color,.adv .gjs-four-color-h:hover{color:#2563eb}
+.adv-stage{padding:0!important;overflow:hidden!important}
+.adv-canvas{height:78vh}
+.adv .gjs-cv-canvas{width:100%;height:100%;top:0;background:#eef1f5}
+.adv .gjs-editor{font-family:inherit}
+.adv-sub2{grid-template-columns:repeat(2,1fr)!important}
+.adv-ico{font-size:20px;font-weight:800;color:#2563eb;line-height:1}
+.adv-blocks .gjs-blocks-c{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:4px 0 10px}
+.adv-blocks .gjs-block{width:auto;min-height:84px;margin:0;border:1px solid #e3e8ef;border-radius:14px;box-shadow:none;color:#334155;background:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;padding:10px 4px}
+.adv-blocks .gjs-block:hover{border-color:#93c5fd;box-shadow:0 4px 14px rgba(37,99,235,.12);color:#1e293b}
+.adv-blocks .gjs-block-label{font-size:12px;font-weight:600;font-family:inherit}
+.adv-blocks .gjs-block__media{margin:0}
+.adv-blocks .gjs-block-category{border:0}
+.adv-blocks .gjs-block-category .gjs-title{background:#f1f4f8;border-radius:10px;border:0;color:#334155;font-weight:700;font-size:12px;letter-spacing:.04em;text-transform:uppercase;padding:9px 12px;margin:6px 0}
+.adv .gjs-layer{background:#fff}
+.adv .gjs-layer-title{background:#fff;border-bottom:1px solid #eef1f5;color:#334155}
+.adv .gjs-layer.gjs-selected .gjs-layer-item{background:#eff6ff}
+.adv .gjs-sm-sector-title,.adv .gjs-trt-header{background:#f1f4f8;border-radius:10px;border:0;color:#1e293b;font-weight:700;font-size:12px;margin:6px 0;padding:10px 12px}
+.adv .gjs-sm-sector,.adv .gjs-sm-properties{border:0}
+.adv .gjs-sm-label,.adv .gjs-label,.adv .gjs-trt-trait__label{color:#475569;font-size:12px}
+.adv .gjs-field{background:#f8fafc;border:1px solid #d6dde8;border-radius:8px;color:#1e293b}
+.adv .gjs-field input,.adv .gjs-field select,.adv .gjs-field textarea{color:#1e293b}
+.adv .gjs-clm-tags{background:transparent;padding:0 0 8px}
+.adv .gjs-clm-tag{background:#2563eb;color:#fff;border-radius:6px}
+.adv .gjs-clm-header-label,.adv .gjs-clm-sels-info{color:#475569}
+.adv-label{font-size:12px;font-weight:700;color:#1e293b;margin:10px 0 4px}
+.adv .gjs-trt-trait{padding:6px 0}
+.adv .gjs-mdl-dialog{color:#1e293b}

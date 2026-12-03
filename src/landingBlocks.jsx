@@ -103,7 +103,7 @@ function EnquiryForm({ props, ctx, editing }) {
     setMsg(to ? 'Your enquiry is ready. Please press Send in WhatsApp.' : 'Thank you. Please call our team.');
     e.currentTarget.reset();
   };
-  return <form className="lb-enquiry" onSubmit={submit} noValidate>
+  return <form className="lb-enquiry" onSubmit={submit} noValidate data-maep-enquiry="" data-whatsapp={digits(props.whatsapp).slice(-10)} data-project={ctx.projectName}>
     {props.heading && <h3>{props.heading}</h3>}
     <label>Your name<input name="name" autoComplete="name" /></label>
     <label>Phone / WhatsApp<input name="phone" type="tel" inputMode="tel" autoComplete="tel" /></label>

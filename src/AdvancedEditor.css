@@ -34,3 +34,12 @@
 .adv-canvas{height:100%;min-height:520px}
 @media (max-width:1100px){.adv .lbe-stage.adv-stage{height:70vh}}
 .adv .lbe-body{grid-template-columns:minmax(0,1fr) 320px}@media (max-width:1100px){.adv .lbe-body{grid-template-columns:1fr}}
+/* colour picker opens next to the field */
+.adv .sp-container{z-index:50;border-radius:10px;box-shadow:0 10px 30px rgba(15,23,42,.18);border:1px solid #e3e8ef}
+.adv .gjs-field-colorp{position:relative}
+.adv .lbe-panel{position:relative}
+/* the map app sizes every svg to the whole map; give GrapesJS icons normal sizes */
+:where(.adv, .gjs-mdl-container, .sp-container) svg{position:static;inset:auto;width:18px;height:18px}
+.adv .gjs-field input,.adv .gjs-field select,.adv .gjs-field textarea,.adv .gjs-input-unit{color:#1e293b!important;opacity:1}
+.adv .gjs-sm-label,.adv .gjs-label-wrp,.adv .gjs-sm-property__label,.adv .gjs-trt-trait__label,.adv .gjs-label{color:#475569!important;opacity:1}
+.adv .gjs-sm-composite.gjs-sm-property__composite,.adv .gjs-sm-properties{background:transparent}

@@ -194,8 +194,30 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     editor.on('load', () => setTimeout(keepToolbarIn, 100)); editor.on('component:toggled', () => setTimeout(keepToolbarIn, 0));
     // When a colour palette opens near the bottom of the side panel, scroll it fully into view.
     const panelEl = stylesRef.current?.closest('.lbe-panel');
-    const onSwatch = e => { if (!e.target.closest?.('.gjs-field-color-picker,.gjs-field-colorp')) return; setTimeout(() => { const sp = [...document.querySelectorAll('.adv .sp-container')].find(x => x.offsetParent); sp?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60); };
-    panelEl?.addEventListener('click', onSwatch);
+    // Colour swatches in Styling open the browser's own colour picker (same as the Content panel),
+    // instead of GrapesJS's small palette. Typing a value (e.g. transparent, rgba) still works.
+    const toHex = v => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = '#000000'; c.fillStyle = String(v || '').trim() || '#000000'; const f = c.fillStyle; if (f.startsWith('#')) return f; const m = f.match(/\d+(\.\d+)?/g); return m ? '#' + m.slice(0, 3).map(n => Math.round(+n).toString(16).padStart(2, '0')).join('') : '#000000'; };
+    const nativeInput = document.createElement('input');
+    nativeInput.type = 'color'; nativeInput.className = 'adv-native-color'; nativeInput.tabIndex = -1;
+    document.body.appendChild(nativeInput);
+    let colorTarget = null, colorT;
+    const pushColor = () => { if (!colorTarget) return; colorTarget.value = nativeInput.value; colorTarget.dispatchEvent(new Event('change', { bubbles: true })); };
+    nativeInput.addEventListener('input', () => { clearTimeout(colorT); colorT = setTimeout(pushColor, 40); });
+    nativeInput.addEventListener('change', pushColor);
+    const onSwatch = e => {
+      const sw = e.target.closest?.('.gjs-field-color-picker,.gjs-field-colorp');
+      if (!sw) return;
+      const text = sw.closest('.gjs-field')?.querySelector('input:not([type=color])');
+      if (!text) return;
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+      if (e.type !== 'click') return;
+      colorTarget = text;
+      const r = sw.getBoundingClientRect();
+      Object.assign(nativeInput.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+      nativeInput.value = toHex(text.value || getComputedStyle(sw.querySelector('div') || sw).backgroundColor);
+      try { nativeInput.showPicker(); } catch { nativeInput.click(); }
+    };
+    ['pointerdown', 'mousedown', 'click'].forEach(t => panelEl?.addEventListener(t, onSwatch, true));
     // Live preview: GrapesJS applies a typed value only on Enter/blur. Apply it while typing,
     // so every change on the right shows on the page straight away.
     let liveT;
@@ -376,7 +398,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     };
     const ro = new ResizeObserver(() => fitDesktop()); if (canvasRef.current) ro.observe(canvasRef.current);
     editor.on('load', () => setTimeout(fitDesktop, 50)); editor.on('change:device', () => setTimeout(fitDesktop, 60));
-    return () => { document.removeEventListener('keydown', onKey); frameDoc?.removeEventListener('keydown', onKey); clearTimeout(toastT.current); unmountContent(); tbObs?.disconnect(); clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); panelEl?.removeEventListener('input', onLive); panelEl?.removeEventListener('click', onSwatch); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
+    return () => { document.removeEventListener('keydown', onKey); frameDoc?.removeEventListener('keydown', onKey); clearTimeout(toastT.current); unmountContent(); tbObs?.disconnect(); clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); panelEl?.removeEventListener('input', onLive); ['pointerdown', 'mousedown', 'click'].forEach(t => panelEl?.removeEventListener(t, onSwatch, true)); nativeInput.remove(); clearTimeout(colorT); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
   }, []);
 
   const ed = () => edRef.current;

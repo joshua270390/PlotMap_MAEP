@@ -107,6 +107,17 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     const panelEl = stylesRef.current?.closest('.lbe-panel');
     const onSwatch = e => { if (!e.target.closest?.('.gjs-field-color-picker,.gjs-field-colorp')) return; setTimeout(() => { const sp = [...document.querySelectorAll('.adv .sp-container')].find(x => x.offsetParent); sp?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60); };
     panelEl?.addEventListener('click', onSwatch);
+    // Live preview: GrapesJS applies a typed value only on Enter/blur. Apply it while typing,
+    // so every change on the right shows on the page straight away.
+    let liveT;
+    const onLive = e => {
+      const el = e.target;
+      if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) || el.type === 'file' || el.closest('.adv-img-trait')) return;
+      if (!el.closest('.adv-styles, .adv-traits')) return;
+      clearTimeout(liveT);
+      liveT = setTimeout(() => { el.dispatchEvent(new Event('change', { bubbles: true })); }, 120);
+    };
+    panelEl?.addEventListener('input', onLive);
     // Image settings in the side panel: preview, Upload button and image link.
     editor.TraitManager.addType('maep-image', {
       noLabel: true,
@@ -197,7 +208,34 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       st.textContent = mobile ? '' : '@media (max-width:760px){.lb-row-inner,.maep-row{flex-direction:row!important}.lb-col,.maep-col{width:auto!important}.lb-col{flex-basis:var(--w,auto)!important}}';
     };
     editor.on('canvas:frame:load', keepDesktop); editor.on('load', keepDesktop); editor.on('change:device', () => setTimeout(keepDesktop, 50));
-    return () => { panelEl?.removeEventListener('click', onSwatch); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
+    // Desktop view: always lay the page out at a real desktop width (1200 px) and scale it to fit,
+    // so desktop styles (font size, spacing…) show exactly as on a computer, even on a small screen.
+    const DESK = 1200;
+    let fitT;
+    const fitDesktop = () => {
+      const box = canvasRef.current; if (!box) return;
+      const mobile = /mobile/i.test(String(editor.getDevice()));
+      const avail = box.clientWidth - 8, availH = box.clientHeight;
+      const dev = editor.Devices.get('desktop'), C = editor.Canvas;
+      if (mobile || avail >= DESK) {
+        if (dev && (dev.get('width') || dev.get('height'))) dev.set({ width: '', height: '' });
+        if (C.getZoom() !== 100) C.setZoom(100);
+        C.setCoords(0, 0);
+        return;
+      }
+      const z = Math.floor(avail / DESK * 1000) / 10;
+      dev?.set({ width: DESK + 'px', height: Math.ceil(availH / (z / 100)) + 'px' });
+      C.setZoom(z); C.setCoords(0, 0);
+      clearTimeout(fitT);
+      fitT = setTimeout(() => {
+        const cv = box.querySelector('.gjs-cv-canvas')?.getBoundingClientRect(), fr = box.querySelector('.gjs-frame')?.getBoundingClientRect();
+        if (cv && fr) C.setCoords(Math.round(cv.x - fr.x + 4), Math.round(cv.y - fr.y));
+        editor.refresh();
+      }, 80);
+    };
+    const ro = new ResizeObserver(() => fitDesktop()); if (canvasRef.current) ro.observe(canvasRef.current);
+    editor.on('load', () => setTimeout(fitDesktop, 50)); editor.on('change:device', () => setTimeout(fitDesktop, 60));
+    return () => { clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); panelEl?.removeEventListener('input', onLive); panelEl?.removeEventListener('click', onSwatch); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
   }, []);
 
   const ed = () => edRef.current;

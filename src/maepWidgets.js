@@ -1,6 +1,8 @@
 // Interactive pieces for Advanced editor pages: accordion, tabs, carousel/slider, cards.
 // The same CSS goes into the page; the same click handling runs in the editor canvas and on the public page.
 
+const LIST_CSS_TEXT = '.maep-list{list-style:none;padding:0;margin:0;display:grid;row-gap:var(--li-gap,10px);column-gap:24px;grid-template-columns:repeat(var(--li-cols,1),minmax(0,1fr))}.maep-list>li{display:flex;align-items:flex-start;column-gap:var(--li-space,10px);line-height:1.5}.maep-list>li::before{content:var(--li-icon,"\\2713");color:var(--li-color,#c9a14a);font-size:var(--li-size,1em);font-weight:700;flex:none;line-height:1.5;min-width:1em;text-align:center}.maep-list.maep-ico-circle>li::before{background-color:var(--li-bg,#f3ead2);border-radius:50%;width:1.9em;height:1.9em;min-width:1.9em;display:inline-flex;align-items:center;justify-content:center;line-height:1}.maep-list.maep-ico-square>li::before{background-color:var(--li-bg,#f3ead2);border-radius:6px;width:1.9em;height:1.9em;min-width:1.9em;display:inline-flex;align-items:center;justify-content:center;line-height:1}.maep-list.maep-ord{counter-reset:mli}.maep-list.maep-ord>li{counter-increment:mli}.maep-ord-decimal>li::before{content:counter(mli) "."}.maep-ord-zero>li::before{content:counter(mli,decimal-leading-zero)}.maep-ord-alpha>li::before{content:counter(mli,lower-alpha) ")"}.maep-ord-roman>li::before{content:counter(mli,upper-roman) "."}@media(max-width:760px){.maep-list{grid-template-columns:1fr}}.maep-feat-ico{display:inline-flex!important;align-items:center;justify-content:center;width:var(--fi-box,56px);height:var(--fi-box,56px);border-top-left-radius:var(--fi-radius,50%);border-top-right-radius:var(--fi-radius,50%);border-bottom-left-radius:var(--fi-radius,50%);border-bottom-right-radius:var(--fi-radius,50%);background-color:var(--fi-bg,#f3ead2);color:var(--fi-color,#c9a14a);font-size:var(--fi-size,28px);line-height:1;margin-bottom:12px}.maep-feat-ico img{width:60%;height:60%;object-fit:contain}';
+export const LIST_CSS = LIST_CSS_TEXT;
 const PER_CSS_TEXT = '.maep-per-2 .maep-slide{flex:0 0 calc((100% - 16px)/2)}.maep-per-3 .maep-slide{flex:0 0 calc((100% - 32px)/3)}.maep-per-4 .maep-slide{flex:0 0 calc((100% - 48px)/4)}@media(max-width:760px){.maep-slider.maep-per-2 .maep-slide,.maep-slider.maep-per-3 .maep-slide,.maep-slider.maep-per-4 .maep-slide{flex:0 0 85%}}';
 export const PER_CSS = PER_CSS_TEXT;
 export const WIDGET_CSS = `
@@ -36,6 +38,7 @@ export const WIDGET_CSS = `
 .maep-card-body p{margin:0;line-height:1.55;color:#5b6573;flex:1}
 .maep-card-btn{align-self:flex-start;display:inline-block;padding:11px 20px;background:#0f3b33;color:#fff;border-radius:30px;font-weight:700;text-decoration:none}
 ${PER_CSS_TEXT}
+${LIST_CSS_TEXT}
 @media(max-width:760px){.maep-tabs-v{flex-direction:column}.maep-tabs-v .maep-tab-list{flex:none;flex-direction:row}.maep-slider .maep-slide{flex:0 0 85%}}
 `;
 

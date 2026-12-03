@@ -65,6 +65,10 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
   useEffect(() => {
     const start = initial?.project ? null : (initial?.html != null ? initial : seedFromBuilder(seedPage, ctx));
     // Extra → Custom class / Custom ID / Custom style: edit the selected element itself (not a CSS property).
+    const maepSepPlugin = ed => ed.StyleManager.addType('maep-sep', {
+      create() { const el = document.createElement('div'); el.className = 'adv-sm-sep'; return el; },
+      emit() {}, update() {}, destroy() {},
+    });
     const maepAttrPlugin = ed => ed.StyleManager.addType('maep-attr', {
       create({ property }) {
         const kind = property.get('kind');
@@ -105,7 +109,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       destroy({ el }) { el?.__off?.(); },
     });
     const editor = grapesjs.init({
-      plugins: [maepAttrPlugin],
+      plugins: [maepSepPlugin, maepAttrPlugin],
       container: canvasRef.current, height: '100%', width: 'auto', fromElement: false, storageManager: false,
       panels: { defaults: [] },
       colorPicker: { appendTo: 'parent', offset: { top: 30, left: -150 } },
@@ -113,11 +117,11 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       layerManager: { appendTo: layersRef.current },
       styleManager: {
         appendTo: stylesRef.current,
-        // General = typography + colours/backgrounds + position; Dimension gets border radius/border;
+        // General = size + typography + colours/backgrounds, a divider, then position; Box Model = margin/padding/border;
         // Decorations removed; Extra has custom class / id / style; Flex layout is added last.
         sectors: [
-          { id: 'general', name: 'General', open: true, properties: ['font-family', 'font-size', 'font-weight', 'letter-spacing', 'color', 'background-color', 'box-shadow', { extend: 'background', label: 'Background Image' }, 'line-height', 'text-align', 'text-shadow', 'display', 'float', 'position', 'top', 'right', 'left', 'bottom'] },
-          { id: 'dimension', name: 'Dimension', open: false, properties: ['width', 'height', 'max-width', 'min-height', 'margin', 'padding', 'border-radius', 'border'] },
+          { id: 'general', name: 'General', open: true, properties: ['width', 'height', 'max-width', 'min-height', 'font-family', 'font-size', 'font-weight', 'letter-spacing', 'color', 'background-color', 'box-shadow', { extend: 'background', label: 'Background Image' }, 'line-height', 'text-align', 'text-shadow', { type: 'maep-sep', property: '--maep-sep-general', label: ' ', full: true }, 'display', 'float', 'position', 'top', 'right', 'left', 'bottom'] },
+          { id: 'box-model', name: 'Box Model', open: false, properties: ['margin', 'padding', 'border-radius', 'border'] },
           { id: 'extra', name: 'Extra', open: false, properties: [
             { type: 'maep-attr', property: '--maep-custom-class', label: 'Custom class', kind: 'class', full: true },
             { type: 'maep-attr', property: '--maep-custom-id', label: 'Custom ID', kind: 'id', full: true },

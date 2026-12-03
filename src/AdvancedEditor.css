@@ -129,3 +129,6 @@
 .acp-hint{font-size:12px;color:#64748b;margin:0}
 .adv .adv-content svg{width:auto;height:auto}
 .acp-head-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.adv .adv-tlb-svg svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.adv .adv-deep{letter-spacing:-3px;padding-right:12px}
+.adv-toast{margin-left:auto;margin-right:12px;background:#0f172a;color:#fff;font-size:12px;font-weight:600;padding:7px 12px;border-radius:8px;box-shadow:0 6px 18px rgba(15,23,42,.2);max-width:360px}

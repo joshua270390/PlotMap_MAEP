@@ -1,0 +1,131 @@
+// Advanced (GrapesJS) editor for project landing pages, laid out like the block builder:
+// canvas on the left, Contents / Styling tabs on the right.
+import React, { useEffect, useRef, useState } from 'react';
+import grapesjs from 'grapesjs';
+import 'grapesjs/dist/css/grapes.min.css';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { BuilderPageView } from './landingBlocks.jsx';
+import lbCss from './landingBlocks.css?inline';
+import './LandingBuilder.css';
+import './AdvancedEditor.css';
+
+const ROW_CSS = '.maep-row{display:flex;gap:16px;box-sizing:border-box}.maep-col{flex:1 1 0;min-width:0;min-height:60px;padding:12px;box-sizing:border-box}@media(max-width:760px){.maep-row{flex-direction:column}.maep-col{width:100%}}';
+
+// Static HTML of a builder page, to start the advanced editor from what is already there.
+export function seedFromBuilder(page, ctx) {
+  const html = page?.rows?.length ? renderToStaticMarkup(<BuilderPageView page={page} ctx={ctx} />) : '<main class="lb-page" style="background:#f6f3ec;color:#1f2a37;padding:60px 24px;text-align:center"><h1>' + (ctx.projectName || 'New page') + '</h1><p>Drag blocks from the right to build this page.</p></main>';
+  return { html, css: lbCss + '\n' + ROW_CSS };
+}
+
+const col = (w = 1) => `<div class="maep-col" style="flex:${w} 1 0"></div>`;
+const row = ws => `<div class="maep-row" style="padding:12px">${ws.map(col).join('')}</div>`;
+const icon = s => `<span class="adv-ico">${s}</span>`;
+
+function addBlocks(editor, ctx) {
+  const bm = editor.BlocksManager || editor.BlockManager;
+  const phone = '8838286576';
+  const add = (id, label, media, category, content) => bm.add(id, { label, media: icon(media), category, content });
+  add('section', 'Section', '▭', 'Layout', `<section style="padding:48px 24px"><div style="max-width:1120px;margin:0 auto">${row([1])}</div></section>`);
+  add('container', 'Container', '▢', 'Layout', `<div style="max-width:1120px;margin:0 auto;padding:20px;min-height:80px"></div>`);
+  [['r1', '1 Column', [1]], ['r2', '2 Columns', [1, 1]], ['r3', '3 Columns', [1, 1, 1]], ['r4', '4 Columns', [1, 1, 1, 1]], ['r12', '1 : 2 Columns', [1, 2]], ['r21', '2 : 1 Columns', [2, 1]], ['r121', '1 : 2 : 1 Columns', [1, 2, 1]]]
+    .forEach(([id, label, ws]) => add(id, label, '▥', 'Layout', row(ws)));
+  add('grid', 'Grid', '▦', 'Layout', `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;padding:16px">${col()}${col()}${col()}</div>`);
+  add('heading', 'Title', 'T', 'Basic', '<h2 style="margin:0;font-size:34px">Your heading here</h2>');
+  add('text', 'Text', '≡', 'Basic', '<p style="line-height:1.6">Write a few lines about this project.</p>');
+  add('image', 'Image', '▣', 'Basic', { type: 'image', style: { 'max-width': '100%', 'border-radius': '14px' }, activate: true });
+  add('video', 'Video', '▶', 'Basic', { type: 'video', provider: 'yt', videoId: '', style: { width: '100%', height: '360px' } });
+  add('button', 'Button', '⬭', 'Basic', `<a href="${ctx.layoutUrl}" style="display:inline-block;padding:14px 26px;background:#0f3b33;color:#fff;border-radius:30px;font-weight:700;text-decoration:none">View Layout</a>`);
+  add('spacer', 'Spacer', '↕', 'Basic', '<div style="height:40px"></div>');
+  add('divider', 'Divider', '—', 'Basic', '<hr style="border:0;border-top:1px solid #d9d3c4;margin:16px 0">');
+  add('accordion', 'FAQ', '?', 'Basic', '<details style="padding:14px 0;border-bottom:1px solid #e5e7eb"><summary style="font-weight:700;cursor:pointer">Frequently asked question</summary><p>Add your answer here.</p></details>');
+  add('gallery', 'Gallery', '▤', 'Basic', `<div class="maep-row" style="padding:12px">${[1, 2, 3].map(() => '<div class="maep-col"><img src="https://placehold.co/600x400?text=Site+photo" style="width:100%;border-radius:12px"/></div>').join('')}</div>`);
+  add('plotmap', 'Plot Map', '▦', 'Real Estate', `<iframe src="${ctx.layoutUrl}" title="Plot map" style="width:100%;height:560px;border:0;border-radius:16px"></iframe>`);
+  add('location', 'Location', '⌖', 'Real Estate', `<iframe src="https://maps.google.com/maps?q=${encodeURIComponent(ctx.location || ctx.projectName || 'Madurai')}&z=14&output=embed" title="Location" style="width:100%;height:360px;border:0;border-radius:16px"></iframe>`);
+  add('price', 'Price Card', '₹', 'Real Estate', '<div style="padding:24px;background:#f0f5ec;text-align:center;border-radius:14px"><h2 style="margin:0">₹299 / sq.ft</h2><p>Project price</p></div>');
+  add('feature', 'Feature Card', '★', 'Real Estate', '<div style="padding:26px;background:#fff;border-radius:18px;box-shadow:0 10px 30px rgba(15,23,42,.06)"><b style="font-size:26px;color:#c9a14a">01</b><h3>Feature title</h3><p>Short description of this benefit.</p></div>');
+  add('amenities', 'Amenities', '✓', 'Real Estate', '<div style="padding:20px"><h2>Project Amenities</h2><ul><li>Road access</li><li>Compound wall</li><li>Street lights</li></ul></div>');
+  add('enquiry', 'Enquiry Form', '✉', 'Contact', `<div class="lb-enquiry-card" style="background:#fff;border-radius:18px"><form class="lb-enquiry" data-maep-enquiry="" data-whatsapp="${phone}" data-project="${ctx.projectName}"><h3>Get plot details</h3><label>Your name<input name="name"/></label><label>Phone / WhatsApp<input name="phone" type="tel"/></label><label>Plot size<select name="size"><option value="">Select</option><option>600 sq.ft</option><option>900 sq.ft</option><option>1200 sq.ft</option><option>1500+ sq.ft</option></select></label><button type="submit">Send on WhatsApp</button></form></div>`);
+  add('whatsapp', 'WhatsApp', '✆', 'Contact', `<a href="https://wa.me/91${phone}" target="_blank" style="display:inline-block;padding:14px 26px;background:#25d366;color:#fff;border-radius:30px;font-weight:700;text-decoration:none">WhatsApp us</a>`);
+  add('call', 'Call', '☎', 'Contact', `<a href="tel:+91${phone}" style="display:inline-block;padding:14px 26px;background:#c9a14a;color:#1b1b1b;border-radius:30px;font-weight:700;text-decoration:none">Call now</a>`);
+}
+
+export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicPath, onChange }) {
+  const canvasRef = useRef(null), blocksRef = useRef(null), layersRef = useRef(null), stylesRef = useRef(null), traitsRef = useRef(null), selRef = useRef(null);
+  const edRef = useRef(null);
+  const [tab, setTab] = useState('contents'), [sub, setSub] = useState('blocks');
+  const [device, setDevice] = useState('desktop'), [preview, setPreview] = useState(false), [selected, setSelected] = useState(false);
+
+  useEffect(() => {
+    const start = initial?.project ? null : (initial?.html != null ? initial : seedFromBuilder(seedPage, ctx));
+    const editor = grapesjs.init({
+      container: canvasRef.current, height: '100%', width: 'auto', fromElement: false, storageManager: false,
+      panels: { defaults: [] },
+      blockManager: { appendTo: blocksRef.current },
+      layerManager: { appendTo: layersRef.current },
+      styleManager: { appendTo: stylesRef.current },
+      traitManager: { appendTo: traitsRef.current },
+      selectorManager: { componentFirst: true },
+      deviceManager: { devices: [{ id: 'desktop', name: 'Desktop', width: '' }, { id: 'mobile', name: 'Mobile', width: '390px', widthMedia: '760px' }] },
+      assetManager: {
+        upload: false,
+        uploadFile: async e => {
+          const files = [...(e.dataTransfer ? e.dataTransfer.files : e.target.files)];
+          for (const file of files) { try { editor.AssetManager.add({ src: await upload(file) }); } catch (err) { alert(err.message); } }
+        },
+      },
+      ...(start ? { components: start.html || '', style: start.css || '' } : { projectData: initial.project }),
+    });
+    edRef.current = editor;
+    addBlocks(editor, ctx);
+    // Editor-only: let the canvas page scroll even though the map app locks scrolling.
+    const scrollFix = () => { const doc = editor.Canvas.getDocument(); if (!doc?.head || doc.getElementById('adv-scroll')) return; const st = doc.createElement('style'); st.id = 'adv-scroll'; st.textContent = 'html{overflow-y:auto!important;height:100%!important}body{overflow-y:visible!important;height:auto!important;min-height:100%!important}iframe{pointer-events:none}'; doc.head.appendChild(st);
+      // Same fonts as the live site, so the canvas looks like the published page.
+      document.querySelectorAll('link[rel="stylesheet"][href*="fonts.googleapis"]').forEach(l => { const c = doc.createElement('link'); c.rel = 'stylesheet'; c.href = l.href; doc.head.appendChild(c); });
+      const font = getComputedStyle(document.body).fontFamily; const f = doc.createElement('style'); f.textContent = 'body{font-family:' + font + '}'; doc.head.appendChild(f); };
+    editor.on('canvas:frame:load', scrollFix); editor.on('load', scrollFix);
+    let timer;
+    const emit = () => { clearTimeout(timer); timer = setTimeout(() => onChange({ project: editor.getProjectData(), html: editor.getHtml(), css: editor.getCss() }), 400); };
+    editor.on('update', emit);
+    editor.on('load', () => { if (start) emit(); });
+    editor.on('component:selected', () => { setSelected(true); setTab('styling'); });
+    editor.on('component:deselected', () => setSelected(Boolean(editor.getSelected())));
+    return () => { clearTimeout(timer); editor.destroy(); edRef.current = null; };
+  }, []);
+
+  const ed = () => edRef.current;
+  const setDev = d => { setDevice(d); ed()?.setDevice(d === 'mobile' ? 'Mobile' : 'Desktop'); };
+  const togglePreview = () => { const e = ed(); if (!e) return; if (preview) e.stopCommand('preview'); else e.runCommand('preview'); setPreview(!preview); };
+
+  return <div className="lbe adv">
+    <div className="lbe-top">
+      <div className="lbe-tools">
+        <button type="button" onClick={() => ed()?.UndoManager.undo()} title="Undo">↶</button>
+        <button type="button" onClick={() => ed()?.UndoManager.redo()} title="Redo">↷</button>
+        <span className="lbe-sep" />
+        <button type="button" className={device === 'desktop' ? 'on' : ''} onClick={() => setDev('desktop')}>🖥 Desktop</button>
+        <button type="button" className={device === 'mobile' ? 'on' : ''} onClick={() => setDev('mobile')}>📱 Mobile</button>
+        <span className="lbe-sep" />
+        <button type="button" className={preview ? 'on' : ''} onClick={togglePreview}>👁 {preview ? 'Back to edit' : 'Preview'}</button>
+      </div>
+      <a href={publicPath} target="_blank" rel="noreferrer" className="lbe-live">Open live page ↗</a>
+    </div>
+    <div className={'lbe-body' + (preview ? ' is-preview' : '')}>
+      <div className="lbe-stage adv-stage"><div ref={canvasRef} className="adv-canvas" /></div>
+      <aside className="lbe-panel" style={preview ? { display: 'none' } : undefined}>
+        <div className="lbe-tabs"><button type="button" className={tab === 'contents' ? 'on' : ''} onClick={() => setTab('contents')}>Contents</button><button type="button" className={tab === 'styling' ? 'on' : ''} onClick={() => setTab('styling')}>Styling</button></div>
+        <div className="lbe-panel-body" style={tab === 'contents' ? undefined : { display: 'none' }}>
+          <div className="lbe-subtabs adv-sub2">{[['blocks', 'Blocks'], ['layers', 'Layers']].map(([k, l]) => <button type="button" key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
+          <p className="lbe-hint" style={sub === 'blocks' ? undefined : { display: 'none' }}>Drag a block onto the page. Double-click text to type, double-click an image to change it.</p>
+          <div ref={blocksRef} className="adv-blocks" style={sub === 'blocks' ? undefined : { display: 'none' }} />
+          <div ref={layersRef} className="adv-layers" style={sub === 'layers' ? undefined : { display: 'none' }} />
+        </div>
+        <div className="lbe-panel-body" style={tab === 'styling' ? undefined : { display: 'none' }}>
+          {!selected && <p className="lbe-hint">Click any element on the page to style it: colours, fonts, spacing, size, borders, background and layout.</p>}
+          <div className="adv-label" style={selected ? undefined : { display: 'none' }}>Settings</div>
+          <div ref={traitsRef} className="adv-traits" />
+          <div ref={stylesRef} className="adv-styles" />
+        </div>
+      </aside>
+    </div>
+  </div>;
+}

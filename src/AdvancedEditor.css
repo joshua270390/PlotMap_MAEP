@@ -30,16 +30,26 @@
 .adv-label{font-size:12px;font-weight:700;color:#1e293b;margin:10px 0 4px}
 .adv .gjs-trt-trait{padding:6px 0}
 .adv .gjs-mdl-dialog{color:#1e293b}
-.adv .lbe-stage.adv-stage{height:78vh;max-height:none}
+.adv .lbe-stage.adv-stage{height:calc(100dvh - 150px);min-height:420px;max-height:none}
+.adv .lbe-panel{height:calc(100dvh - 150px);min-height:420px;max-height:none}
 .adv-canvas{height:100%;min-height:520px}
-@media (max-width:1100px){.adv .lbe-stage.adv-stage{height:70vh}}
+@media (max-width:1100px){.adv .lbe-stage.adv-stage{height:70vh}.adv .lbe-panel{height:auto;max-height:70vh}}
 .adv .lbe-body{grid-template-columns:minmax(0,1fr) 320px}@media (max-width:1100px){.adv .lbe-body{grid-template-columns:1fr}}
 /* colour picker opens next to the field */
 .adv .sp-container{z-index:50;border-radius:10px;box-shadow:0 10px 30px rgba(15,23,42,.18);border:1px solid #e3e8ef}
-.adv .gjs-field-colorp{position:relative}
+.adv .gjs-field-color{position:relative}
 .adv .lbe-panel{position:relative}
 /* the map app sizes every svg to the whole map; give GrapesJS icons normal sizes */
 :where(.adv, .gjs-mdl-container, .sp-container) svg{position:static;inset:auto;width:18px;height:18px}
 .adv .gjs-field input,.adv .gjs-field select,.adv .gjs-field textarea,.adv .gjs-input-unit{color:#1e293b!important;opacity:1}
 .adv .gjs-sm-label,.adv .gjs-label-wrp,.adv .gjs-sm-property__label,.adv .gjs-trt-trait__label,.adv .gjs-label{color:#475569!important;opacity:1}
 .adv .gjs-sm-composite.gjs-sm-property__composite,.adv .gjs-sm-properties{background:transparent}
+/* image upload in the side panel */
+.adv-img-trait{display:flex;flex-direction:column;gap:8px;width:100%}
+.adv-img-prev{border:1px dashed #cbd5e1;border-radius:10px;background:#f8fafc;min-height:60px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.adv-img-prev img{max-width:100%;max-height:140px;display:block}
+.adv-img-btn{display:block;text-align:center;background:#1f4d3d;color:#fff;border-radius:8px;padding:10px;font-weight:700;font-size:13px;cursor:pointer}
+.adv-img-lib{border:1px solid #d6dde8;background:#fff;border-radius:8px;padding:8px;font-size:12px;font-weight:600;color:#334155;cursor:pointer}
+.adv-img-url{border:1px solid #d6dde8;border-radius:8px;padding:8px 10px;font-size:12px;color:#1e293b;background:#fff}
+.adv-img-msg{font-size:11px;color:#475569;min-height:14px}
+.adv .gjs-trt-trait--maep-image .gjs-field{background:transparent;border:0}

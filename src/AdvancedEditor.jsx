@@ -61,7 +61,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     const editor = grapesjs.init({
       container: canvasRef.current, height: '100%', width: 'auto', fromElement: false, storageManager: false,
       panels: { defaults: [] },
-      colorPicker: { appendTo: 'parent', offset: { top: 28, left: 0 } },
+      colorPicker: { appendTo: 'parent', offset: { top: 30, left: -150 } },
       blockManager: { appendTo: blocksRef.current },
       layerManager: { appendTo: layersRef.current },
       styleManager: { appendTo: stylesRef.current },
@@ -69,7 +69,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       selectorManager: { componentFirst: true },
       deviceManager: { devices: [{ id: 'desktop', name: 'Desktop', width: '' }, { id: 'mobile', name: 'Mobile', width: '390px', widthMedia: '760px' }] },
       assetManager: {
-        upload: false,
+        upload: false, dropzone: false,
         uploadFile: async e => {
           const files = [...(e.dataTransfer ? e.dataTransfer.files : e.target.files)];
           for (const file of files) { try { editor.AssetManager.add({ src: await upload(file) }); } catch (err) { alert(err.message); } }
@@ -77,8 +77,34 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       },
       ...(start ? { components: start.html || '', style: start.css || '' } : { projectData: initial.project }),
     });
+    setTimeout(() => canvasRef.current?.closest('.lbe')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
     edRef.current = editor; if (import.meta.env.DEV || window.__maepTest) window.__maepEditor = editor;
     addBlocks(editor, ctx);
+    // When a colour palette opens near the bottom of the side panel, scroll it fully into view.
+    const panelEl = stylesRef.current?.closest('.lbe-panel');
+    const onSwatch = e => { if (!e.target.closest?.('.gjs-field-color-picker,.gjs-field-colorp')) return; setTimeout(() => { const sp = [...document.querySelectorAll('.adv .sp-container')].find(x => x.offsetParent); sp?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60); };
+    panelEl?.addEventListener('click', onSwatch);
+    // Image settings in the side panel: preview, Upload button and image link.
+    editor.TraitManager.addType('maep-image', {
+      noLabel: true,
+      createInput({ component }) {
+        const box = document.createElement('div'); box.className = 'adv-img-trait';
+        box.innerHTML = '<div class="adv-img-prev"><img alt=""></div><label class="adv-img-btn">⬆ Upload image<input type="file" accept="image/*" hidden></label><button type="button" class="adv-img-lib">Choose from uploaded</button><input class="adv-img-url" type="text" placeholder="or paste image link (https://…)"><small class="adv-img-msg"></small>';
+        const img = box.querySelector('img'), url = box.querySelector('.adv-img-url'), msg = box.querySelector('.adv-img-msg');
+        const show = () => { const src = component.get('src') || ''; img.src = src; img.style.display = src && !/^data:image\/svg/.test(src) ? '' : 'none'; url.value = /^data:/.test(src) ? '' : src; };
+        const setSrc = src => { component.set('src', src); editor.AssetManager.add({ src }); show(); };
+        box.querySelector('input[type=file]').addEventListener('change', async e => {
+          const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
+          msg.textContent = 'Uploading…';
+          try { setSrc(await upload(file)); msg.textContent = 'Uploaded ✓'; } catch (err) { msg.textContent = err.message || 'Upload failed'; }
+        });
+        box.querySelector('.adv-img-lib').addEventListener('click', () => editor.runCommand('open-assets', { target: component, types: ['image'], accept: 'image/*', select(asset, complete) { setSrc(asset.getSrc()); if (complete) editor.Modal.close(); } }));
+        url.addEventListener('change', () => { const v = url.value.trim(); if (v) setSrc(v); });
+        show(); this.listenTo(component, 'change:src', show);
+        return box;
+      },
+    });
+    editor.DomComponents.addType('image', { model: { defaults: { traits: [{ type: 'maep-image', name: 'maep-image', changeProp: true }, 'alt'] } } });
     // Editor-only: let the canvas page scroll even though the map app locks scrolling.
     const scrollFix = () => { const doc = editor.Canvas.getDocument(); if (!doc?.head || doc.getElementById('adv-scroll')) return; const st = doc.createElement('style'); st.id = 'adv-scroll'; st.textContent = 'html{overflow-y:auto!important;height:100%!important}body{overflow-y:visible!important;height:auto!important;min-height:100%!important}iframe{pointer-events:none}'; doc.head.appendChild(st);
       // Same fonts as the live site, so the canvas looks like the published page.
@@ -148,7 +174,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       st.textContent = mobile ? '' : '@media (max-width:760px){.lb-row-inner,.maep-row{flex-direction:row!important}.lb-col,.maep-col{width:auto!important}.lb-col{flex-basis:var(--w,auto)!important}}';
     };
     editor.on('canvas:frame:load', keepDesktop); editor.on('load', keepDesktop); editor.on('change:device', () => setTimeout(keepDesktop, 50));
-    return () => { unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
+    return () => { panelEl?.removeEventListener('click', onSwatch); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
   }, []);
 
   const ed = () => edRef.current;
@@ -174,7 +200,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
         <div className="lbe-tabs"><button type="button" className={tab === 'contents' ? 'on' : ''} onClick={() => setTab('contents')}>Contents</button><button type="button" className={tab === 'styling' ? 'on' : ''} onClick={() => setTab('styling')}>Styling</button></div>
         <div className="lbe-panel-body" style={tab === 'contents' ? undefined : { display: 'none' }}>
           <div className="lbe-subtabs adv-sub2">{[['blocks', 'Blocks'], ['layers', 'Layers']].map(([k, l]) => <button type="button" key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
-          <p className="lbe-hint" style={sub === 'blocks' ? undefined : { display: 'none' }}>Drag a block onto the page. Double-click text to type, double-click an image to change it.</p>
+          <p className="lbe-hint" style={sub === 'blocks' ? undefined : { display: 'none' }}>Drag a block onto the page. Double-click text to type. Click an image, then use Upload image on the right.</p>
           <div ref={blocksRef} className="adv-blocks" style={sub === 'blocks' ? undefined : { display: 'none' }} />
           <div ref={layersRef} className="adv-layers" style={sub === 'layers' ? undefined : { display: 'none' }} />
         </div>

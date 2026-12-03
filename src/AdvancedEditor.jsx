@@ -10,12 +10,13 @@ import './LandingBuilder.css';
 import './AdvancedEditor.css';
 import { WIDGET_CSS, wireWidgets, widgetBlocks } from './maepWidgets.js';
 
+const STACK_CSS = '.maep-stack{display:flex;box-sizing:border-box;min-height:40px}.maep-stack>*{min-width:0}@media(max-width:760px){.maep-stack-m{flex-direction:column!important;align-items:stretch!important}}';
 const ROW_CSS = '.maep-row{display:flex;gap:16px;box-sizing:border-box}.maep-col{flex:1 1 0;min-width:0;min-height:60px;padding:12px;box-sizing:border-box}@media(max-width:760px){.maep-row{flex-direction:column}.maep-col{width:100%}}';
 
 // Static HTML of a builder page, to start the advanced editor from what is already there.
 export function seedFromBuilder(page, ctx) {
   const html = page?.rows?.length ? renderToStaticMarkup(<BuilderPageView page={page} ctx={ctx} />) : '<main class="lb-page" style="background:#f6f3ec;color:#1f2a37;padding:60px 24px;text-align:center"><h1>' + (ctx.projectName || 'New page') + '</h1><p>Drag blocks from the right to build this page.</p></main>';
-  return { html, css: lbCss + '\n' + ROW_CSS + '\n' + WIDGET_CSS };
+  return { html, css: lbCss + '\n' + ROW_CSS + '\n' + STACK_CSS + '\n' + WIDGET_CSS };
 }
 
 const col = (w = 1) => `<div class="maep-col" style="flex:${w} 1 0"></div>`;
@@ -30,6 +31,9 @@ function addBlocks(editor, ctx) {
   add('container', 'Container', '▢', 'Layout', `<div data-gjs-name="Container" style="max-width:1120px;margin:0 auto;padding:20px;min-height:80px"></div>`);
   [['r1', '1 Column', [1]], ['r2', '2 Columns', [1, 1]], ['r3', '3 Columns', [1, 1, 1]], ['r4', '4 Columns', [1, 1, 1, 1]], ['r12', '1 : 2 Columns', [1, 2]], ['r21', '2 : 1 Columns', [2, 1]], ['r121', '1 : 2 : 1 Columns', [1, 2, 1]]]
     .forEach(([id, label, ws]) => add(id, label, '▥', 'Layout', row(ws)));
+  const btn = '<a href="#" style="display:inline-block;background:#1f4d3d;color:#fff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:700">Button</a>';
+  add('vstack', 'Vertical stack', '⇣', 'Layout', `<div class="maep-stack" data-gjs-name="Vertical stack" style="flex-direction:column;gap:16px;align-items:flex-start;padding:12px"><h3 style="margin:0">Heading</h3><p style="margin:0">Write a few lines here.</p>${btn}</div>`);
+  add('hstack', 'Horizontal stack', '⇢', 'Layout', `<div class="maep-stack maep-stack-m" data-gjs-name="Horizontal stack" style="flex-direction:row;gap:16px;align-items:center;justify-content:space-between;padding:12px"><img src="${ctx.logo || 'https://placehold.co/80x80?text=Logo'}" alt="Logo" style="width:64px;height:64px;object-fit:contain"><p style="margin:0">Write a few lines here.</p>${btn}</div>`);
   add('grid', 'Grid', '▦', 'Layout', `<div data-gjs-name="Grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;padding:16px">${col()}${col()}${col()}</div>`);
   add('heading', 'Title', 'T', 'Basic', '<h2 style="margin:0;font-size:34px">Your heading here</h2>');
   add('text', 'Text', '≡', 'Basic', '<p style="line-height:1.6">Write a few lines about this project.</p>');
@@ -175,6 +179,52 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
         return box;
       },
     });
+    // Stack: simple controls for a box whose items line up with equal spacing.
+    // Values go to the device being edited (Desktop = base, Tablet/Mobile = their media query).
+    const setDeviceStyle = (comp, obj) => {
+      const wm = editor.Devices.getSelected?.()?.get('widthMedia');
+      if (!wm) { comp.addStyle(obj); return; }
+      const sel = '#' + comp.getId(), opts = { atRuleType: 'media', atRuleParams: '(max-width: ' + wm + ')' };
+      const prev = editor.Css.getRule(sel, opts)?.getStyle() || {};
+      editor.Css.setRule(sel, { ...prev, ...obj }, opts);
+    };
+    editor.TraitManager.addType('maep-stack', {
+      noLabel: true,
+      createInput({ component }) {
+        const box = document.createElement('div'); box.className = 'adv-stack';
+        const seg = (key, label, items) => '<div class="adv-stack-row"><span>' + label + '</span><div class="adv-seg" data-key="' + key + '">' + items.map(([v, t]) => '<button type="button" data-v="' + v + '">' + t + '</button>').join('') + '</div></div>';
+        box.innerHTML = '<div class="adv-stack-title">Stack</div>'
+          + seg('flex-direction', 'Direction', [['column', '↓ Vertical'], ['row', '→ Horizontal']])
+          + '<div class="adv-stack-row"><span>Spacing</span><div class="adv-seg adv-seg-sm" data-key="gap">' + [0, 8, 16, 24, 32].map(v => '<button type="button" data-v="' + v + 'px">' + v + '</button>').join('') + '</div><input class="adv-stack-gap" type="number" min="0" placeholder="px"></div>'
+          + seg('align-items', 'Align', [['flex-start', 'Start'], ['center', 'Center'], ['flex-end', 'End'], ['stretch', 'Stretch']])
+          + seg('justify-content', 'Distribute', [['flex-start', 'Start'], ['center', 'Center'], ['flex-end', 'End'], ['space-between', 'Space between']])
+          + seg('flex-wrap', 'Wrap', [['nowrap', 'No wrap'], ['wrap', 'Wrap']])
+          + '<label class="adv-stack-toggle"><input type="checkbox" class="adv-stack-m"> Stack vertically on mobile</label>'
+          + '<small class="adv-stack-note"></small>';
+        const gapIn = box.querySelector('.adv-stack-gap'), mob = box.querySelector('.adv-stack-m'), note = box.querySelector('.adv-stack-note');
+        const show = () => {
+          const el = component.getEl(); if (!el) return;
+          const cs = el.ownerDocument.defaultView.getComputedStyle(el);
+          const cur = { 'flex-direction': cs.flexDirection.replace('-reverse', ''), 'align-items': cs.alignItems === 'normal' ? 'stretch' : cs.alignItems, 'justify-content': cs.justifyContent === 'normal' ? 'flex-start' : cs.justifyContent, 'flex-wrap': cs.flexWrap, gap: cs.columnGap === 'normal' ? '0px' : cs.columnGap };
+          box.querySelectorAll('.adv-seg').forEach(g => g.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === cur[g.dataset.key])));
+          gapIn.value = parseFloat(cur.gap) || 0;
+          mob.checked = component.getClasses().includes('maep-stack-m');
+          const dev = editor.Devices.getSelected?.()?.id || 'desktop';
+          note.textContent = 'Editing for ' + ({ desktop: 'Desktop', tablet: 'Tablet', mobile: 'Mobile' }[dev] || dev) + '.' + (dev === 'mobile' && mob.checked ? ' "Stack vertically on mobile" is ON, so mobile is always vertical.' : '');
+        };
+        const apply = obj => { setDeviceStyle(component, obj); setTimeout(show, 30); };
+        box.querySelectorAll('.adv-seg').forEach(g => g.addEventListener('click', e => { const b = e.target.closest('button'); if (b) apply({ [g.dataset.key]: b.dataset.v }); }));
+        gapIn.addEventListener('input', () => { if (gapIn.value !== '') apply({ gap: gapIn.value + 'px' }); });
+        mob.addEventListener('change', () => { mob.checked ? component.addClass('maep-stack-m') : component.removeClass('maep-stack-m'); setTimeout(show, 30); });
+        setTimeout(show, 0);
+        this.listenTo(editor, 'change:device', () => setTimeout(show, 150));
+        return box;
+      },
+    });
+    editor.DomComponents.addType('maep-stack', {
+      isComponent: el => el?.classList?.contains?.('maep-stack') ? { type: 'maep-stack' } : false,
+      model: { defaults: { name: 'Stack', traits: [{ type: 'maep-stack', name: 'maep-stack', changeProp: true }] } },
+    });
     editor.DomComponents.addType('image', { model: { defaults: { traits: [{ type: 'maep-image', name: 'maep-image', changeProp: true }, 'alt'] } } });
     // Editor-only: let the canvas page scroll even though the map app locks scrolling.
     const scrollFix = () => { const doc = editor.Canvas.getDocument(); if (!doc?.head || doc.getElementById('adv-scroll')) return; const st = doc.createElement('style'); st.id = 'adv-scroll'; st.textContent = 'html{overflow-y:auto!important;height:100%!important}body{overflow-y:visible!important;height:auto!important;min-height:100%!important}iframe{pointer-events:none}'; doc.head.appendChild(st);
@@ -183,7 +233,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       const font = getComputedStyle(document.body).fontFamily; const f = doc.createElement('style'); f.textContent = 'body{font-family:' + font + '}'; doc.head.appendChild(f); };
     editor.on('canvas:frame:load', scrollFix); editor.on('load', scrollFix);
     // Clear names in the hover badge and Layers: Section, Container, Column 1, Column 2 …
-    const CLASS_NAMES = [['lb-page', 'Page'], ['lb-row-inner', 'Container'], ['lb-row', 'Section'], ['maep-row', 'Row'], ['lb-feature', 'Feature card'], ['lb-enquiry-card', 'Enquiry form'], ['lb-enquiry', 'Form'], ['lb-button-wrap', 'Button'], ['lb-text', 'Text'], ['lb-image', 'Image'], ['lb-embed', 'Map'], ['lb-video', 'Video'], ['lb-social', 'Social icons'], ['lb-block', 'Block']];
+    const CLASS_NAMES = [['lb-page', 'Page'], ['lb-row-inner', 'Container'], ['lb-row', 'Section'], ['maep-row', 'Row'], ['maep-stack', 'Stack'], ['lb-feature', 'Feature card'], ['lb-enquiry-card', 'Enquiry form'], ['lb-enquiry', 'Form'], ['lb-button-wrap', 'Button'], ['lb-text', 'Text'], ['lb-image', 'Image'], ['lb-embed', 'Map'], ['lb-video', 'Video'], ['lb-social', 'Social icons'], ['lb-block', 'Block']];
     const nameOf = (c, i) => {
       const cls = c.getClasses ? c.getClasses().map(x => (typeof x === 'string' ? x : x.get?.('name'))) : [];
       if (cls.includes('lb-col') || cls.includes('maep-col')) return 'Column ' + (i + 1);
@@ -210,6 +260,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     editor.on('load', () => {
       const css = editor.getCss() || '';
       if (!css.includes('.maep-row')) editor.addStyle(ROW_CSS);
+      if (!css.includes('.maep-stack-m')) editor.addStyle(STACK_CSS);
       if (!css.includes('.maep-tab-panel')) editor.addStyle(WIDGET_CSS);
       nameAll();
     });

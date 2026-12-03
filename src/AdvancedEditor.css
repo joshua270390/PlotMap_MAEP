@@ -69,3 +69,24 @@
 .adv .gjs-toolbar-item[data-tip]:first-child:hover::after{left:0;transform:none}
 .adv .gjs-toolbar-item[data-tip]:last-child:hover::after{left:auto;right:0;transform:none}
 .adv-device-note{font-size:12px;line-height:1.45;color:#334155;background:#eef6f2;border:1px solid #cfe3d8;border-radius:8px;padding:8px 10px;margin-bottom:10px}
+/* Stack panel */
+.adv-stack{display:flex;flex-direction:column;gap:10px;width:100%}
+.adv-stack-title{font-weight:800;font-size:13px;color:#0f172a}
+.adv-stack-row{display:flex;flex-direction:column;gap:5px}
+.adv-stack-row>span{font-size:12px;color:#475569;font-weight:600}
+.adv-seg{display:flex;border:1px solid #d6dde8;border-radius:8px;overflow:hidden;background:#fff}
+.adv-seg button{flex:1;border:0;border-left:1px solid #e3e8ef;background:#fff;color:#334155;font-size:12px;padding:7px 4px;cursor:pointer}
+.adv-seg button:first-child{border-left:0}
+.adv-seg button:hover{background:#f1f5f9}
+.adv-seg button.on{background:#1f4d3d;color:#fff;font-weight:700}
+.adv-stack-gap{border:1px solid #d6dde8;border-radius:8px;padding:6px 8px;font-size:12px;width:90px;color:#1e293b}
+.adv-stack-toggle{display:flex;align-items:center;gap:8px;font-size:12px;color:#1e293b;font-weight:600}
+.adv-stack-note{font-size:11px;color:#64748b}
+.adv .gjs-trt-trait--maep-stack .gjs-field{background:transparent;border:0}
+.adv .adv-stack,.adv .adv-stack *{opacity:1!important}
+.adv .adv-seg button{color:#334155!important}
+.adv .adv-seg button.on{color:#fff!important}
+.adv .adv-stack-gap{display:block;background:#fff!important;border:1px solid #d6dde8!important;margin-top:4px}
+.adv .adv-stack-toggle{justify-content:flex-start;width:100%;text-align:left;cursor:pointer}
+.adv .adv-stack-toggle input{appearance:auto!important;-webkit-appearance:checkbox!important;display:inline-block!important;width:16px!important;height:16px!important;margin:0;accent-color:#1f4d3d;flex:none;position:static!important}
+.adv .adv-seg button,.adv .adv-stack-gap{font-weight:600!important;font-family:inherit}.adv .adv-stack-row>span,.adv .adv-stack-note{color:#475569!important}

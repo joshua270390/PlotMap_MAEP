@@ -103,6 +103,22 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       return t;
     };
     editor.on('component:selected', c => { if (c && c !== editor.getWrapper()) c.set('toolbar', buildToolbar(c)); });
+    // Keep the element toolbar inside the canvas (small elements at the left edge pushed it off-screen).
+    let tbObs;
+    const keepToolbarIn = () => {
+      const root = canvasRef.current, cv = root?.querySelector('.gjs-cv-canvas');
+      if (!root || !cv) return;
+      const fix = tb => {
+        if (!tb.offsetWidth) return;
+        const c = cv.getBoundingClientRect(), r = tb.getBoundingClientRect(), left = parseFloat(tb.style.left || '0');
+        if (r.left < c.left + 4) tb.style.left = (left + (c.left + 4 - r.left)) + 'px';
+        else if (r.right > c.right - 4 && r.width < c.width - 8) tb.style.left = (left - (r.right - c.right + 4)) + 'px';
+      };
+      tbObs?.disconnect();
+      tbObs = new MutationObserver(list => list.forEach(m => fix(m.target)));
+      root.querySelectorAll('.gjs-toolbar').forEach(tb => { tbObs.observe(tb, { attributes: true, attributeFilter: ['style'] }); fix(tb); });
+    };
+    editor.on('load', () => setTimeout(keepToolbarIn, 100)); editor.on('component:toggled', () => setTimeout(keepToolbarIn, 0));
     // When a colour palette opens near the bottom of the side panel, scroll it fully into view.
     const panelEl = stylesRef.current?.closest('.lbe-panel');
     const onSwatch = e => { if (!e.target.closest?.('.gjs-field-color-picker,.gjs-field-colorp')) return; setTimeout(() => { const sp = [...document.querySelectorAll('.adv .sp-container')].find(x => x.offsetParent); sp?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60); };
@@ -235,7 +251,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     };
     const ro = new ResizeObserver(() => fitDesktop()); if (canvasRef.current) ro.observe(canvasRef.current);
     editor.on('load', () => setTimeout(fitDesktop, 50)); editor.on('change:device', () => setTimeout(fitDesktop, 60));
-    return () => { clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); panelEl?.removeEventListener('input', onLive); panelEl?.removeEventListener('click', onSwatch); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
+    return () => { tbObs?.disconnect(); clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); panelEl?.removeEventListener('input', onLive); panelEl?.removeEventListener('click', onSwatch); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
   }, []);
 
   const ed = () => edRef.current;

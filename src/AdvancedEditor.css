@@ -53,3 +53,18 @@
 .adv-img-url{border:1px solid #d6dde8;border-radius:8px;padding:8px 10px;font-size:12px;color:#1e293b;background:#fff}
 .adv-img-msg{font-size:11px;color:#475569;min-height:14px}
 .adv .gjs-trt-trait--maep-image .gjs-field{background:transparent;border:0}
+/* style panel: no × reset icons; the chosen option is clearly highlighted */
+.adv .gjs-sm-clear{display:none!important}
+.adv .gjs-radio-items{border:1px solid #d6dde8;border-radius:8px;overflow:hidden;background:#fff}
+.adv .gjs-radio-item{border-left:1px solid #e3e8ef}
+.adv .gjs-radio-item:hover{background:#f1f5f9}
+.adv .gjs-radio-item-label{color:#334155}
+.adv .gjs-radio-item input:checked+.gjs-radio-item-label{background:#1f4d3d;color:#fff;font-weight:700}
+/* element toolbar: align icons + tooltips */
+.adv .gjs-toolbar-item{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:24px}
+.adv .gjs-toolbar-item svg{width:16px!important;height:16px!important}
+.adv .adv-tlb-align svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.adv .adv-tlb-align.is-on{background:rgba(255,255,255,.28);border-radius:4px}
+.adv .gjs-toolbar-item[data-tip]:hover::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;font:600 11px/1 system-ui,sans-serif;padding:6px 8px;border-radius:6px;white-space:nowrap;pointer-events:none;z-index:20;box-shadow:0 4px 12px rgba(0,0,0,.2)}
+.adv .gjs-toolbar-item[data-tip]:first-child:hover::after{left:0;transform:none}
+.adv .gjs-toolbar-item[data-tip]:last-child:hover::after{left:auto;right:0;transform:none}

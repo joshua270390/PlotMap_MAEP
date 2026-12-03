@@ -80,6 +80,29 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     setTimeout(() => canvasRef.current?.closest('.lbe')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
     edRef.current = editor; if (import.meta.env.DEV || window.__maepTest) window.__maepEditor = editor;
     addBlocks(editor, ctx);
+    // Toolbar on every selected element: Select parent, Move, Align (left/center/right/justify), Copy, Delete.
+    // Every icon shows a tooltip on hover; the current alignment is highlighted.
+    const ALIGN_ICON = {
+      left: '<svg viewBox="0 0 24 24"><path d="M3 5h18M3 10h12M3 15h18M3 20h12"/></svg>',
+      center: '<svg viewBox="0 0 24 24"><path d="M3 5h18M6 10h12M3 15h18M6 20h12"/></svg>',
+      right: '<svg viewBox="0 0 24 24"><path d="M3 5h18M9 10h12M3 15h18M9 20h12"/></svg>',
+      justify: '<svg viewBox="0 0 24 24"><path d="M3 5h18M3 10h18M3 15h18M3 20h18"/></svg>',
+    };
+    const alignOf = c => { const el = c?.getEl?.(); if (!el) return ''; const v = el.ownerDocument.defaultView.getComputedStyle(el).textAlign; return v === 'start' ? 'left' : v === 'end' ? 'right' : v; };
+    const buildToolbar = c => {
+      const t = [], cur = alignOf(c);
+      if (c.parent()) t.push({ label: (editor.getModel?.().getIcon?.bind(editor.getModel()) || (() => ''))('arrowUp'), command: ed => ed.runCommand('core:component-exit', { force: 1 }), attributes: { 'data-tip': 'Select parent' } });
+      if (c.get('draggable')) t.push({ label: (editor.getModel?.().getIcon?.bind(editor.getModel()) || (() => ''))('move'), command: 'tlb-move', attributes: { class: 'gjs-no-touch-actions', draggable: true, 'data-tip': 'Move (drag)' } });
+      ['left', 'center', 'right', 'justify'].forEach(a => t.push({
+        label: ALIGN_ICON[a],
+        attributes: { class: 'adv-tlb-align' + (cur === a ? ' is-on' : ''), 'data-tip': 'Align ' + a },
+        command: ed => { const sel = ed.getSelected(); if (!sel) return; sel.addStyle({ 'text-align': a }); setTimeout(() => { sel.set('toolbar', buildToolbar(sel)); ed.select(null); ed.select(sel); }, 0); },
+      }));
+      if (c.get('copyable')) t.push({ label: (editor.getModel?.().getIcon?.bind(editor.getModel()) || (() => ''))('copy'), command: 'tlb-clone', attributes: { 'data-tip': 'Copy' } });
+      if (c.get('removable')) t.push({ label: (editor.getModel?.().getIcon?.bind(editor.getModel()) || (() => ''))('delete'), command: 'tlb-delete', attributes: { 'data-tip': 'Delete' } });
+      return t;
+    };
+    editor.on('component:selected', c => { if (c && c !== editor.getWrapper()) c.set('toolbar', buildToolbar(c)); });
     // When a colour palette opens near the bottom of the side panel, scroll it fully into view.
     const panelEl = stylesRef.current?.closest('.lbe-panel');
     const onSwatch = e => { if (!e.target.closest?.('.gjs-field-color-picker,.gjs-field-colorp')) return; setTimeout(() => { const sp = [...document.querySelectorAll('.adv .sp-container')].find(x => x.offsetParent); sp?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60); };

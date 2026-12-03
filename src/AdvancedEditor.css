@@ -30,3 +30,7 @@
 .adv-label{font-size:12px;font-weight:700;color:#1e293b;margin:10px 0 4px}
 .adv .gjs-trt-trait{padding:6px 0}
 .adv .gjs-mdl-dialog{color:#1e293b}
+.adv .lbe-stage.adv-stage{height:78vh;max-height:none}
+.adv-canvas{height:100%;min-height:520px}
+@media (max-width:1100px){.adv .lbe-stage.adv-stage{height:70vh}}
+.adv .lbe-body{grid-template-columns:minmax(0,1fr) 320px}@media (max-width:1100px){.adv .lbe-body{grid-template-columns:1fr}}

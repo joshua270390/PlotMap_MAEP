@@ -144,6 +144,7 @@ export default function LayoutLandingEditor({ pin, employeeToken, setError, setN
         <button type="button" role="tab" aria-selected={mode === 'builder'} className={mode === 'builder' ? 'on' : ''} onClick={openBuilder}>Block builder</button>
         <button type="button" role="tab" aria-selected={mode === 'advanced'} className={mode === 'advanced' ? 'on' : ''} onClick={openAdvanced}>Advanced editor (GrapesJS)</button>
         <span>{mode === 'advanced' ? 'Free design: style any element. The page you publish is the one in this editor.' : 'Blocks and sections. The page you publish is the one in this editor.'}</span>
+        <button type="button" className="ll-save ll-top-save" onClick={save} disabled={busy || (!dirty && published) || (mode === 'advanced' && !advanced?.html)}>{busy ? 'Saving…' : 'Save & publish'}</button>
       </div>
       {mode === 'builder' ? <LandingBuilder page={page} onChange={edit} ctx={ctx} upload={upload} publicPath={project.path} />
         : <Suspense fallback={<div className="ll-loading">Loading advanced editor…</div>}>

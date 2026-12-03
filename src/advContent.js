@@ -52,6 +52,11 @@ function moduleOf(sel) {
   let outer = chain.find(c => OUTER.includes(kindOf(c))) || chain.find(c => kindOf(c) === 'list');
   // A card inside a slider is edited from the slider (slides, images, texts in one place).
   if (outer && kindOf(outer) === 'card') outer = chain.find(c => ['slider', 'carousel'].includes(kindOf(c))) || outer;
+  // Modules placed inside a tab (video, image, map, list, button, another accordion …) get their own editor.
+  if (outer && kindOf(outer) === 'tabs') {
+    const pi = chain.findIndex(c => has(c, 'maep-tab-panel'));
+    if (pi > 0) { const inner = chain.slice(0, pi).reverse().find(c => kindOf(c) && !['stack', 'text', 'heading'].includes(kindOf(c))); if (inner) return inner; }
+  }
   if (outer) return outer;
   return chain.find(c => kindOf(c) && kindOf(c) !== 'stack') || null;
 }
@@ -218,6 +223,36 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
     return field(label + ' (' + units + ')', cur, v => comp.addStyle({ [prop]: v === '' ? '' : (/^\d+(\.\d+)?$/.test(v) ? v + units : v) }), { type: 'text' });
   };
 
+  // A box that holds other modules (a tab's content): its own texts, the modules inside it
+  // (Edit / ↑ ↓ / ✕), and "+ Add" for text, image, video, gallery, accordion …
+  const ADDABLE = [['text', 'Text'], ['heading', 'Title'], ['list', 'List'], ['image', 'Image'], ['video', 'Video'], ['gallery', 'Gallery'], ['accordion', 'Accordion'], ['card', 'Advance card'], ['carousel', 'Carousel'], ['slider', 'Card slider'], ['button', 'Button'], ['feature', 'Feature card'], ['price', 'Price card'], ['amenities', 'Amenities'], ['location', 'Location map'], ['plotmap', 'Plot map'], ['whatsapp', 'WhatsApp button'], ['call', 'Call button'], ['divider', 'Divider'], ['spacer', 'Spacer']];
+  const holder = (box, title, beforeAdd) => {
+    const inside = kids(box);
+    const own = textItems(box).filter(it => { const up = [it.comp, ...it.comp.parents()]; const stop = up.indexOf(box); return !up.slice(0, stop < 0 ? up.length : stop).some(c => c !== it.comp && OUTER.concat(['list', 'video', 'location', 'plotmap']).includes(kindOf(c))); });
+    const ownComps = new Set(own.map(it => (it.mode === 'node' ? it.comp.parent() : it.comp)));
+    const modules = inside.filter(c => !ownComps.has(c) && c.get('type') !== 'textnode');
+    const bm = editor.Blocks || editor.BlockManager;
+    const pick = h('select', {}, h('option', { value: '' }, 'Choose a module…'), ...ADDABLE.filter(([id]) => bm.get(id)).map(([id, l]) => h('option', { value: id }, l)));
+    const add = () => {
+      const id = pick.value; if (!id) return;
+      beforeAdd?.();
+      let added;
+      um?.start?.(); try { added = box.append(bm.get(id).get('content')); } finally { um?.stop?.(); }
+      const nc = [].concat(added)[0];
+      if (nc) setTimeout(() => editor.select(nc), 60); else setTimeout(render, 60);
+    };
+    return section(title,
+      ...own.map(it => { const v = readText(it); return field(labelOf(it.mode === 'node' ? it.comp.parent() : it.comp), v, nv => writeText(it, nv), { multiline: v.length > 40 || ['p', 'div', 'li'].includes(tag(it.comp)) }); }),
+      modules.length ? h('div', { class: 'acp-mods' }, ...modules.map((c, k) => h('div', { class: 'acp-mod' },
+        h('span', {}, TITLES[kindOf(c)] || c.get('name') || tag(c)),
+        h('span', { class: 'acp-item-tools' },
+          btn('Edit', () => { beforeAdd?.(); editor.select(c); }, 'acp-chip'),
+          k > 0 ? btn('↑', () => run(() => moveComp(box, c, box.components().indexOf(modules[k - 1]))), 'acp-mini') : null,
+          k < modules.length - 1 ? btn('↓', () => run(() => moveComp(box, c, box.components().indexOf(modules[k + 1]))), 'acp-mini') : null,
+          btn('✕', () => run(() => c.remove()), 'acp-mini acp-del'))))) : null,
+      h('div', { class: 'acp-addmod' }, pick, btn('+ Add', add, 'acp-add')));
+  };
+
   // ---------- module editors ----------
   const EDIT = {
     accordion(root) {
@@ -248,7 +283,7 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
           const bi = textItems(b)[0];
           return [
             field('Tab title', bi ? readText(bi) : '', v => (bi ? writeText(bi, v) : b.components(esc(v)))),
-            panels[i] ? textFields(panels[i], { title: 'Tab ' + (i + 1) + ' content' }) : null,
+            panels[i] ? holder(panels[i], 'Tab ' + (i + 1) + ' content', () => activate(i)) : null,
             btn(has(b, 'is-active') ? '● Shown first' : 'Show this tab first', () => run(() => activate(i)), 'acp-chip'),
           ];
         }, {

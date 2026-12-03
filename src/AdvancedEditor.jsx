@@ -64,13 +64,67 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
 
   useEffect(() => {
     const start = initial?.project ? null : (initial?.html != null ? initial : seedFromBuilder(seedPage, ctx));
+    // Extra → Custom class / Custom ID / Custom style: edit the selected element itself (not a CSS property).
+    const maepAttrPlugin = ed => ed.StyleManager.addType('maep-attr', {
+      create({ property }) {
+        const kind = property.get('kind');
+        const el = document.createElement('div'); el.className = 'adv-attr adv-attr-' + kind;
+        const input = document.createElement(kind === 'style' ? 'textarea' : 'input');
+        if (kind === 'style') input.rows = 4;
+        input.placeholder = { class: 'e.g. hero-title big-text', id: 'e.g. contact', style: 'e.g. color: #0f3b33; padding: 20px;' }[kind];
+        const hint = document.createElement('small');
+        hint.textContent = { class: 'Space between names. Class names must start with a letter.', id: 'Used for links like #contact. Must be unique on the page.', style: 'CSS for this element on all screens. Replaces its own styles.' }[kind];
+        el.append(input, hint);
+        const read = () => {
+          const c = ed.getSelected(); if (!c) { input.value = ''; return; }
+          if (kind === 'class') input.value = c.getClasses().join(' ');
+          else if (kind === 'id') input.value = c.getAttributes().id || c.getId();
+          else input.value = Object.entries(c.getStyle() || {}).filter(([k]) => !k.startsWith('__')).map(([k, v]) => k + ': ' + v + ';').join('\n');
+        };
+        const write = () => {
+          const c = ed.getSelected(); if (!c) return;
+          const v = input.value.trim();
+          if (kind === 'class') c.setClass(v.split(/\s+/).filter(x => /^-?[_a-zA-Z][\w-]*$/.test(x)));
+          else if (kind === 'id') { const id = v.replace(/[^\w-]/g, ''); if (id && /^[a-zA-Z]/.test(id)) { if (c.setId) c.setId(id); else c.addAttributes({ id }); } }
+          else {
+            const st = {};
+            v.split(';').forEach(d => { const i = d.indexOf(':'); if (i > 0) { const k = d.slice(0, i).trim().toLowerCase(), val = d.slice(i + 1).trim(); if (k && val) st[k] = val; } });
+            c.setStyle(st);
+          }
+          ed.trigger('component:styleUpdate');
+        };
+        input.addEventListener('change', write);
+        if (kind === 'style') input.addEventListener('blur', write);
+        el.__read = read; read();
+        el.__off = () => ed.off('component:toggled', read);
+        ed.on('component:toggled', read);
+        return el;
+      },
+      emit() {},
+      update({ el }) { el?.__read?.(); },
+      destroy({ el }) { el?.__off?.(); },
+    });
     const editor = grapesjs.init({
+      plugins: [maepAttrPlugin],
       container: canvasRef.current, height: '100%', width: 'auto', fromElement: false, storageManager: false,
       panels: { defaults: [] },
       colorPicker: { appendTo: 'parent', offset: { top: 30, left: -150 } },
       blockManager: { appendTo: blocksRef.current },
       layerManager: { appendTo: layersRef.current },
-      styleManager: { appendTo: stylesRef.current },
+      styleManager: {
+        appendTo: stylesRef.current,
+        // General = typography + colours/backgrounds + position; Dimension gets border radius/border;
+        // Decorations removed; Extra has custom class / id / style; Flex layout is added last.
+        sectors: [
+          { id: 'general', name: 'General', open: true, properties: ['font-family', 'font-size', 'font-weight', 'letter-spacing', 'color', 'background-color', 'box-shadow', { extend: 'background', label: 'Background Image' }, 'line-height', 'text-align', 'text-shadow', 'display', 'float', 'position', 'top', 'right', 'left', 'bottom'] },
+          { id: 'dimension', name: 'Dimension', open: false, properties: ['width', 'height', 'max-width', 'min-height', 'margin', 'padding', 'border-radius', 'border'] },
+          { id: 'extra', name: 'Extra', open: false, properties: [
+            { type: 'maep-attr', property: '--maep-custom-class', label: 'Custom class', kind: 'class', full: true },
+            { type: 'maep-attr', property: '--maep-custom-id', label: 'Custom ID', kind: 'id', full: true },
+            { type: 'maep-attr', property: '--maep-custom-style', label: 'Custom style', kind: 'style', full: true },
+            'opacity', 'transition', 'transform'] },
+        ],
+      },
       traitManager: { appendTo: traitsRef.current },
       undoManager: { trackSelection: false, maximumStackLength: 300 },
       selectorManager: { componentFirst: true },
@@ -91,7 +145,6 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     // Flex layout options, always visible (GrapesJS hides its Flex sector until display is flex).
     const SM = editor.StyleManager;
     const opt = (...ids) => ids.map(([id, label]) => ({ id, label }));
-    try { SM.removeSector('flex'); } catch { /* not present */ }
     SM.addSector('maep-flex', {
       name: 'Flex layout', open: true,
       properties: [
@@ -108,7 +161,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
         { type: 'number', property: 'flex-basis', label: 'Basis', default: 'auto', units: ['px', '%', 'rem'] },
         { type: 'number', property: 'order', label: 'Order', default: '0' },
       ],
-    }, { at: 0 });
+    });
     // Toolbar on every selected element: Select parent, Move, Align (left/center/right/justify), Copy, Delete.
     // Every icon shows a tooltip on hover; the current alignment is highlighted.
     const ALIGN_ICON = {

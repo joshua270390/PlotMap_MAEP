@@ -56,10 +56,10 @@ function addBlocks(editor, ctx) {
 }
 
 export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicPath, onChange }) {
-  const contentRef = useRef(null), canvasRef = useRef(null), blocksRef = useRef(null), layersRef = useRef(null), stylesRef = useRef(null), traitsRef = useRef(null), selRef = useRef(null);
+  const actionsRef = useRef({}), toastT = useRef(null), contentRef = useRef(null), canvasRef = useRef(null), blocksRef = useRef(null), layersRef = useRef(null), stylesRef = useRef(null), traitsRef = useRef(null), selRef = useRef(null);
   const edRef = useRef(null);
   const [tab, setTab] = useState('contents'), [sub, setSub] = useState('blocks');
-  const [device, setDevice] = useState('desktop'), [preview, setPreview] = useState(false), [selected, setSelected] = useState(false);
+  const [device, setDevice] = useState('desktop'), [preview, setPreview] = useState(false), [selected, setSelected] = useState(false), [toast, setToast] = useState('');
 
   useEffect(() => {
     const start = initial?.project ? null : (initial?.html != null ? initial : seedFromBuilder(seedPage, ctx));
@@ -71,6 +71,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       layerManager: { appendTo: layersRef.current },
       styleManager: { appendTo: stylesRef.current },
       traitManager: { appendTo: traitsRef.current },
+      undoManager: { trackSelection: false, maximumStackLength: 300 },
       selectorManager: { componentFirst: true },
       deviceManager: { devices: [{ id: 'desktop', name: 'Desktop', width: '' }, { id: 'tablet', name: 'Tablet', width: '820px', widthMedia: '992px' }, { id: 'mobile', name: 'Mobile', width: '390px', widthMedia: '760px' }] },
       assetManager: {
@@ -116,6 +117,46 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       justify: '<svg viewBox="0 0 24 24"><path d="M3 5h18M3 10h18M3 15h18M3 20h18"/></svg>',
     };
     const alignOf = c => { const el = c?.getEl?.(); if (!el) return ''; const v = el.ownerDocument.defaultView.getComputedStyle(el).textAlign; return v === 'start' ? 'left' : v === 'end' ? 'right' : v; };
+    // Copy / paste / duplicate, and undo / redo (deep = 10 steps at once), by toolbar, buttons and keyboard.
+    const COPY_ICON = '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+    const PASTE_ICON = '<svg viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h6"/></svg>';
+    const flash = msg => { setToast(msg); clearTimeout(toastT.current); toastT.current = setTimeout(() => setToast(''), 1600); };
+    const doCopy = () => {
+      const c = editor.getSelected(); if (!c) return;
+      editor.runCommand('core:copy');
+      const txt = (c.getEl?.()?.innerText || '').trim();
+      if (txt) navigator.clipboard?.writeText(txt).catch(() => {});
+      setTb(c); editor.select(null); editor.select(c);
+      flash(txt ? 'Copied — Ctrl+V pastes the element here; the text is also copied for other apps' : 'Copied — press Ctrl+V to paste');
+    };
+    const doPaste = () => {
+      if (!editor.getSelected() || !editor.getModel().get('clipboard')?.length) { flash('Nothing copied yet'); return; }
+      editor.runCommand('core:paste'); flash('Pasted');
+    };
+    const DEEP = 10;
+    const undoN = n => { const um = editor.UndoManager; let k = 0; while (k < n && um.hasUndo()) { um.undo(); k++; } flash(k ? (n > 1 ? 'Undid ' + k + ' steps' : 'Undo') : 'Nothing to undo'); };
+    const redoN = n => { const um = editor.UndoManager; let k = 0; while (k < n && um.hasRedo()) { um.redo(); k++; } flash(k ? (n > 1 ? 'Redid ' + k + ' steps' : 'Redo') : 'Nothing to redo'); };
+    actionsRef.current = { undoN, redoN, DEEP };
+    ['core:undo', 'core:redo', 'core:copy', 'core:paste'].forEach(k => { try { editor.Keymaps.remove(k); } catch { /* none */ } });
+    const onKey = e => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+      if (typing) return; // inside a text box: the browser's own undo / copy
+      if (!canvasRef.current?.closest('.lbe')?.isConnected) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoN(1); }
+      else if (k === 'y' && !e.shiftKey) { e.preventDefault(); redoN(1); }
+      else if (k === 'z' && e.shiftKey) { e.preventDefault(); undoN(DEEP); }
+      else if (k === 'y' && e.shiftKey) { e.preventDefault(); redoN(DEEP); }
+      else if (k === 'c' && !e.shiftKey && editor.getSelected() && !String(t.ownerDocument.getSelection?.() || '')) { e.preventDefault(); doCopy(); }
+      else if (k === 'v' && !e.shiftKey && editor.getModel().get('clipboard')?.length && editor.getSelected()) { e.preventDefault(); doPaste(); }
+      else if (k === 'd' && !e.shiftKey && editor.getSelected()?.get('copyable')) { e.preventDefault(); editor.runCommand('tlb-clone'); flash('Duplicated'); }
+    };
+    document.addEventListener('keydown', onKey);
+    let frameDoc = null;
+    editor.on('canvas:frame:load', () => { frameDoc?.removeEventListener('keydown', onKey); frameDoc = editor.Canvas.getDocument(); frameDoc?.addEventListener('keydown', onKey); });
+    // Toolbar changes must not land in undo history (undo would bring back the plain toolbar).
+    const setTb = c => { const um = editor.UndoManager; const go = () => c.set('toolbar', buildToolbar(c), { avoidStore: true }); um.skip ? um.skip(go) : go(); };
     const buildToolbar = c => {
       const t = [], cur = alignOf(c);
       if (c.parent()) t.push({ label: (editor.getModel?.().getIcon?.bind(editor.getModel()) || (() => ''))('arrowUp'), command: ed => ed.runCommand('core:component-exit', { force: 1 }), attributes: { 'data-tip': 'Select parent' } });
@@ -123,13 +164,17 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       ['left', 'center', 'right', 'justify'].forEach(a => t.push({
         label: ALIGN_ICON[a],
         attributes: { class: 'adv-tlb-align' + (cur === a ? ' is-on' : ''), 'data-tip': 'Align ' + a },
-        command: ed => { const sel = ed.getSelected(); if (!sel) return; sel.addStyle({ 'text-align': a }); setTimeout(() => { sel.set('toolbar', buildToolbar(sel)); ed.select(null); ed.select(sel); }, 0); },
+        command: ed => { const sel = ed.getSelected(); if (!sel) return; sel.addStyle({ 'text-align': a }); setTimeout(() => { setTb(sel); ed.select(null); ed.select(sel); }, 0); },
       }));
-      if (c.get('copyable')) t.push({ label: (editor.getModel?.().getIcon?.bind(editor.getModel()) || (() => ''))('copy'), command: 'tlb-clone', attributes: { 'data-tip': 'Copy' } });
+      if (c.get('copyable')) {
+        t.push({ label: COPY_ICON, command: () => doCopy(), attributes: { class: 'adv-tlb-svg', 'data-tip': 'Copy (Ctrl+C)' } });
+        if (editor.getModel().get('clipboard')?.length) t.push({ label: PASTE_ICON, command: () => doPaste(), attributes: { class: 'adv-tlb-svg', 'data-tip': 'Paste after this (Ctrl+V)' } });
+        t.push({ label: (editor.getModel?.().getIcon?.bind(editor.getModel()) || (() => ''))('copy'), command: 'tlb-clone', attributes: { 'data-tip': 'Duplicate (Ctrl+D)' } });
+      }
       if (c.get('removable')) t.push({ label: (editor.getModel?.().getIcon?.bind(editor.getModel()) || (() => ''))('delete'), command: 'tlb-delete', attributes: { 'data-tip': 'Delete' } });
       return t;
     };
-    editor.on('component:selected', c => { if (c && c !== editor.getWrapper()) c.set('toolbar', buildToolbar(c)); });
+    editor.on('component:selected', c => { if (c && c !== editor.getWrapper()) setTb(c); });
     // Keep the element toolbar inside the canvas (small elements at the left edge pushed it off-screen).
     let tbObs;
     const keepToolbarIn = () => {
@@ -329,7 +374,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     };
     const ro = new ResizeObserver(() => fitDesktop()); if (canvasRef.current) ro.observe(canvasRef.current);
     editor.on('load', () => setTimeout(fitDesktop, 50)); editor.on('change:device', () => setTimeout(fitDesktop, 60));
-    return () => { unmountContent(); tbObs?.disconnect(); clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); panelEl?.removeEventListener('input', onLive); panelEl?.removeEventListener('click', onSwatch); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
+    return () => { document.removeEventListener('keydown', onKey); frameDoc?.removeEventListener('keydown', onKey); clearTimeout(toastT.current); unmountContent(); tbObs?.disconnect(); clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); panelEl?.removeEventListener('input', onLive); panelEl?.removeEventListener('click', onSwatch); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
   }, []);
 
   const ed = () => edRef.current;
@@ -339,8 +384,10 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
   return <div className="lbe adv">
     <div className="lbe-top">
       <div className="lbe-tools">
-        <button type="button" onClick={() => ed()?.UndoManager.undo()} title="Undo">↶</button>
-        <button type="button" onClick={() => ed()?.UndoManager.redo()} title="Redo">↷</button>
+        <button type="button" onClick={() => actionsRef.current.undoN?.(1)} title="Undo (Ctrl+Z)">↶</button>
+        <button type="button" onClick={() => actionsRef.current.redoN?.(1)} title="Redo (Ctrl+Y)">↷</button>
+        <button type="button" className="adv-deep" onClick={() => actionsRef.current.undoN?.(10)} title="Deep undo – 10 steps back (Ctrl+Shift+Z)">↶↶</button>
+        <button type="button" className="adv-deep" onClick={() => actionsRef.current.redoN?.(10)} title="Deep redo – 10 steps forward (Ctrl+Shift+Y)">↷↷</button>
         <span className="lbe-sep" />
         <button type="button" className={device === 'desktop' ? 'on' : ''} onClick={() => setDev('desktop')}>🖥 Desktop</button>
         <button type="button" className={device === 'tablet' ? 'on' : ''} onClick={() => setDev('tablet')}>▭ Tablet</button>
@@ -348,6 +395,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
         <span className="lbe-sep" />
         <button type="button" className={preview ? 'on' : ''} onClick={togglePreview}>👁 {preview ? 'Back to edit' : 'Preview'}</button>
       </div>
+      {toast && <span className="adv-toast" role="status">{toast}</span>}
       <a href={publicPath} target="_blank" rel="noreferrer" className="lbe-live">Open live page ↗</a>
     </div>
     <div className={'lbe-body' + (preview ? ' is-preview' : '')}>

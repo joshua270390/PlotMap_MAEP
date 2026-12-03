@@ -67,7 +67,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       styleManager: { appendTo: stylesRef.current },
       traitManager: { appendTo: traitsRef.current },
       selectorManager: { componentFirst: true },
-      deviceManager: { devices: [{ id: 'desktop', name: 'Desktop', width: '' }, { id: 'mobile', name: 'Mobile', width: '390px', widthMedia: '760px' }] },
+      deviceManager: { devices: [{ id: 'desktop', name: 'Desktop', width: '' }, { id: 'tablet', name: 'Tablet', width: '820px', widthMedia: '992px' }, { id: 'mobile', name: 'Mobile', width: '390px', widthMedia: '760px' }] },
       assetManager: {
         upload: false, dropzone: false,
         uploadFile: async e => {
@@ -80,6 +80,27 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     setTimeout(() => canvasRef.current?.closest('.lbe')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
     edRef.current = editor; if (import.meta.env.DEV || window.__maepTest) window.__maepEditor = editor;
     addBlocks(editor, ctx);
+    // Flex layout options, always visible (GrapesJS hides its Flex sector until display is flex).
+    const SM = editor.StyleManager;
+    const opt = (...ids) => ids.map(([id, label]) => ({ id, label }));
+    try { SM.removeSector('flex'); } catch { /* not present */ }
+    SM.addSector('maep-flex', {
+      name: 'Flex layout', open: true,
+      properties: [
+        { type: 'select', property: 'display', label: 'Display', default: 'block', options: opt(['block', 'Block'], ['flex', 'Flex'], ['inline-flex', 'Inline flex'], ['grid', 'Grid'], ['inline-block', 'Inline block'], ['none', 'Hidden']) },
+        { type: 'radio', property: 'flex-direction', label: 'Direction', default: 'row', options: opt(['row', 'Row →'], ['column', 'Column ↓'], ['row-reverse', '← Row'], ['column-reverse', '↑ Col']) },
+        { type: 'radio', property: 'flex-wrap', label: 'Wrap', default: 'nowrap', options: opt(['nowrap', 'No wrap'], ['wrap', 'Wrap']) },
+        { type: 'select', property: 'justify-content', label: 'Justify content', default: 'flex-start', options: opt(['flex-start', 'Start'], ['center', 'Center'], ['flex-end', 'End'], ['space-between', 'Space between'], ['space-around', 'Space around'], ['space-evenly', 'Space evenly']) },
+        { type: 'select', property: 'align-items', label: 'Align items', default: 'stretch', options: opt(['stretch', 'Stretch'], ['flex-start', 'Start'], ['center', 'Center'], ['flex-end', 'End'], ['baseline', 'Baseline']) },
+        { type: 'select', property: 'align-content', label: 'Align content', default: 'normal', options: opt(['normal', 'Normal'], ['flex-start', 'Start'], ['center', 'Center'], ['flex-end', 'End'], ['space-between', 'Space between'], ['stretch', 'Stretch']) },
+        { type: 'number', property: 'gap', label: 'Gap', default: '0', units: ['px', 'rem', '%'], min: 0 },
+        { type: 'select', property: 'align-self', label: 'Align self (this item)', default: 'auto', options: opt(['auto', 'Auto'], ['flex-start', 'Start'], ['center', 'Center'], ['flex-end', 'End'], ['stretch', 'Stretch']) },
+        { type: 'number', property: 'flex-grow', label: 'Grow', default: '0', min: 0 },
+        { type: 'number', property: 'flex-shrink', label: 'Shrink', default: '1', min: 0 },
+        { type: 'number', property: 'flex-basis', label: 'Basis', default: 'auto', units: ['px', '%', 'rem'] },
+        { type: 'number', property: 'order', label: 'Order', default: '0' },
+      ],
+    }, { at: 0 });
     // Toolbar on every selected element: Select parent, Move, Align (left/center/right/justify), Copy, Delete.
     // Every icon shows a tooltip on hover; the current alignment is highlighted.
     const ALIGN_ICON = {
@@ -221,26 +242,29 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       let st = doc.getElementById('adv-desktop');
       if (!st) { st = doc.createElement('style'); st.id = 'adv-desktop'; doc.head.appendChild(st); }
       const mobile = /mobile/i.test(String(editor.getDevice()));
-      st.textContent = mobile ? '' : '@media (max-width:760px){.lb-row-inner,.maep-row{flex-direction:row!important}.lb-col,.maep-col{width:auto!important}.lb-col{flex-basis:var(--w,auto)!important}}';
+      // Not needed any more: each device is laid out at its real width (see fitDesktop). Kept empty
+      // so it never overrides the flex direction the user picks.
+      void mobile; st.textContent = '';
     };
     editor.on('canvas:frame:load', keepDesktop); editor.on('load', keepDesktop); editor.on('change:device', () => setTimeout(keepDesktop, 50));
     // Desktop view: always lay the page out at a real desktop width (1200 px) and scale it to fit,
     // so desktop styles (font size, spacing…) show exactly as on a computer, even on a small screen.
-    const DESK = 1200;
+    // Tablet/Mobile: same idea at 820 px / 390 px when the canvas is narrower than that.
+    const SIZE = { desktop: 1200, tablet: 820, mobile: 390 }, NATURAL = { desktop: '', tablet: '820px', mobile: '390px' };
     let fitT;
     const fitDesktop = () => {
       const box = canvasRef.current; if (!box) return;
-      const mobile = /mobile/i.test(String(editor.getDevice()));
+      const dev = editor.Devices.getSelected?.() || editor.Devices.get('desktop'), C = editor.Canvas;
+      const id = dev?.id || 'desktop', target = SIZE[id] || 1200;
       const avail = box.clientWidth - 8, availH = box.clientHeight;
-      const dev = editor.Devices.get('desktop'), C = editor.Canvas;
-      if (mobile || avail >= DESK) {
-        if (dev && (dev.get('width') || dev.get('height'))) dev.set({ width: '', height: '' });
+      if (avail >= target) {
+        if (dev && (dev.get('width') !== NATURAL[id] || dev.get('height'))) dev.set({ width: NATURAL[id], height: '' });
         if (C.getZoom() !== 100) C.setZoom(100);
         C.setCoords(0, 0);
         return;
       }
-      const z = Math.floor(avail / DESK * 1000) / 10;
-      dev?.set({ width: DESK + 'px', height: Math.ceil(availH / (z / 100)) + 'px' });
+      const z = Math.floor(avail / target * 1000) / 10;
+      dev?.set({ width: target + 'px', height: Math.ceil(availH / (z / 100)) + 'px' });
       C.setZoom(z); C.setCoords(0, 0);
       clearTimeout(fitT);
       fitT = setTimeout(() => {
@@ -255,7 +279,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
   }, []);
 
   const ed = () => edRef.current;
-  const setDev = d => { setDevice(d); ed()?.setDevice(d === 'mobile' ? 'Mobile' : 'Desktop'); };
+  const setDev = d => { setDevice(d); ed()?.setDevice({ desktop: 'Desktop', tablet: 'Tablet', mobile: 'Mobile' }[d]); };
   const togglePreview = () => { const e = ed(); if (!e) return; if (preview) e.stopCommand('preview'); else e.runCommand('preview'); setPreview(!preview); };
 
   return <div className="lbe adv">
@@ -265,6 +289,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
         <button type="button" onClick={() => ed()?.UndoManager.redo()} title="Redo">↷</button>
         <span className="lbe-sep" />
         <button type="button" className={device === 'desktop' ? 'on' : ''} onClick={() => setDev('desktop')}>🖥 Desktop</button>
+        <button type="button" className={device === 'tablet' ? 'on' : ''} onClick={() => setDev('tablet')}>▭ Tablet</button>
         <button type="button" className={device === 'mobile' ? 'on' : ''} onClick={() => setDev('mobile')}>📱 Mobile</button>
         <span className="lbe-sep" />
         <button type="button" className={preview ? 'on' : ''} onClick={togglePreview}>👁 {preview ? 'Back to edit' : 'Preview'}</button>
@@ -283,6 +308,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
         </div>
         <div className="lbe-panel-body" style={tab === 'styling' ? undefined : { display: 'none' }}>
           {!selected && <p className="lbe-hint">Click any element on the page to style it: colours, fonts, spacing, size, borders, background and layout.</p>}
+          <div className="adv-device-note" style={selected ? undefined : { display: 'none' }}>Styles you set now apply to <b>{{ desktop: 'Desktop (all screens)', tablet: 'Tablet (≤ 992 px)', mobile: 'Mobile (≤ 760 px)' }[device]}</b>. Switch Desktop / Tablet / Mobile above to style each one.</div>
           <div className="adv-label" style={selected ? undefined : { display: 'none' }}>Settings</div>
           <div ref={traitsRef} className="adv-traits" />
           <div ref={stylesRef} className="adv-styles" />

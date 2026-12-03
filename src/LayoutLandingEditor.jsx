@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import LandingBuilder from './LandingBuilder.jsx';
 import { starterPage, emptyPage } from './landingBlocks.jsx';
+import { currentPageToBuilder } from './landingImport.js';
+import { LEGACY_PROJECTS } from './ProjectLandingPage.jsx';
 import './LayoutLandingEditor.css';
 
 const PROJECTS = [
@@ -25,7 +27,7 @@ export default function LayoutLandingEditor({ pin, employeeToken, setError, setN
       setProjects(current => {
         const merged = current.map(p => ({ ...p, location: list.find(x => x.slug === p.slug)?.location || p.location }));
         list.filter(p => p.customProjectId != null && /^[a-z0-9_]{2,80}$/.test(p.slug || '') && !merged.some(m => m.slug === p.slug))
-          .forEach(p => merged.push({ slug: p.slug, name: p.name || p.slug, path: p.route || '/' + p.slug, location: p.location || '' }));
+          .forEach(p => merged.push({ slug: p.slug, name: p.name || p.slug, path: p.route || '/' + p.slug, location: p.location || '', layout: p.layout || '', description: p.description || '', plots: p.geometry?.P?.length || 0 }));
         return merged;
       });
     }).catch(() => {});
@@ -34,6 +36,17 @@ export default function LayoutLandingEditor({ pin, employeeToken, setError, setN
   const project = projects.find(p => p.slug === slug) || { slug, name: slug, path: '/' + slug, location: '' };
   const ctx = { slug, projectName: project.name, location: project.location, name: project.name, layoutUrl: project.path + '/layout' };
 
+  // The page visitors see today, rebuilt as editable blocks.
+  const editCurrent = () => {
+    const legacy = LEGACY_PROJECTS[slug];
+    const defaultInfo = legacy || {
+      name: project.name, location: project.location || 'Madurai, Tamil Nadu', layout: project.layout || 'Project layout',
+      plots: project.plots ? project.plots + ' plots' : undefined,
+      intro: project.description || 'Discover this project and explore its interactive plot layout online.',
+      tamil: 'இந்த மனைப்பிரிவை அறிந்துகொண்டு அதன் வரைபடத்தை ஆன்லைனில் பார்வையிடுங்கள்.',
+    };
+    edit(currentPageToBuilder({ stored, defaultInfo, name: project.name }));
+  };
   async function load(next = slug) {
     setBusy(true); setError('');
     try {
@@ -95,15 +108,16 @@ export default function LayoutLandingEditor({ pin, employeeToken, setError, setN
     <div className="ll-toolbar">
       <label>Project<select value={slug} onChange={e => changeProject(e.target.value)} disabled={busy}>{projects.map(p => <option key={p.slug} value={p.slug}>{p.name}</option>)}</select></label>
       <div className="ll-toolbar-right">
-        <span className={'ll-state' + (published ? '' : ' muted')}>{published ? 'Built page live' : 'Default page live'}</span>
+        <span className={'ll-state' + (published ? '' : ' muted')}>{published ? 'Built page live' : stored?.hero ? 'Current page live' : 'Default page live'}</span>
         <a href={project.path} target="_blank" rel="noreferrer">Preview public page ↗</a>
       </div>
     </div>
     {!page ? <div className="ll-start">
-      <h3>{project.name} is showing its default page</h3>
-      <p>Build a new landing page with blocks and sections. Until you publish it, visitors keep seeing the current default page.</p>
+      <h3>{project.name} is showing its {stored?.hero ? 'current' : 'default'} page</h3>
+      <p>Edit the current page as blocks, or build a new one. Until you publish, visitors keep seeing the current page.</p>
       <div className="ll-start-actions">
-        <button type="button" className="ll-save" onClick={() => edit(starterPage(ctx))}>Start with ready-made page</button>
+        <button type="button" className="ll-save" onClick={editCurrent}>Edit current page</button>
+        <button type="button" className="ll-ghost" onClick={() => edit(starterPage(ctx))}>Start with ready-made page</button>
         <button type="button" className="ll-ghost" onClick={() => edit(emptyPage())}>Start blank</button>
       </div>
     </div> : <>

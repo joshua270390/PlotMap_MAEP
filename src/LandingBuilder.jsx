@@ -18,7 +18,7 @@ const FIELDS = {
   html: [['props.code', 'HTML code', 'code'], ['props.height', 'Height (px)', 'number']],
   divider: [['style.color', 'Line colour', 'color'], ['style.thickness', 'Thickness (px)', 'number'], ['style.width', 'Width (%)', 'range', [10, 100]]],
   spacer: [['props.height', 'Height (px)', 'number']],
-  feature: [['props.icon', 'Number / emoji', 'text'], ['props.title', 'Title', 'text'], ['props.text', 'Description', 'textarea'], ['style.bg', 'Card colour', 'color'], ['style.radius', 'Corner round (px)', 'number'], ['style.align', 'Align', 'align']],
+  feature: [['props.icon', 'Number / emoji', 'text'], ['props.title', 'Title', 'text'], ['props.text', 'Description', 'textarea'], ['style.bg', 'Card colour', 'color'], ['style.color', 'Text colour', 'color'], ['style.radius', 'Corner round (px)', 'number'], ['style.align', 'Align', 'align']],
   layoutMap: [['props.mode', 'Show as', 'select', [['embed', 'Live map inside the page'], ['button', 'Button to open the map']]], ['props.height', 'Map height (px)', 'number'], ['style.radius', 'Corner round (px)', 'number']],
   location: [['props.query', 'Address or place name', 'text'], ['props.height', 'Map height (px)', 'number'], ['style.radius', 'Corner round (px)', 'number']],
   enquiry: [['props.heading', 'Form heading', 'text'], ['props.whatsapp', 'Send enquiries to WhatsApp', 'text'], ['props.button', 'Button text', 'text'], ['props.sizes', 'Plot size options (comma separated)', 'text'], ['style.bg', 'Card colour', 'color'], ['style.radius', 'Corner round (px)', 'number']],

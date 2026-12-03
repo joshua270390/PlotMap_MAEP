@@ -42,7 +42,8 @@ export const newRow = (widths, blocks = []) => ({
   id: uid(), style: { bg: '', bgImage: '', overlay: 0, padY: 48, padX: 24, full: false, valign: 'top', gap: 24 },
   cols: widths.map((w, i) => ({ id: uid(), width: w, blocks: blocks[i] || [] })),
 });
-const B = (type, props = {}, style = {}) => { const b = newBlock(type); b.props = { ...b.props, ...props }; b.style = { ...b.style, ...style }; return b; };
+export const makeBlock = (type, props = {}, style = {}) => { const b = newBlock(type); b.props = { ...b.props, ...props }; b.style = { ...b.style, ...style }; return b; };
+const B = makeBlock;
 
 // Ready-made sections for a land project page.
 export const PREBUILT = [
@@ -158,7 +159,7 @@ export function Block({ block, ctx, editing = false }) {
     case 'html': return <iframe className="lb-html" title="Custom HTML" sandbox="allow-scripts allow-popups" srcDoc={text(props.code)} style={{ height: (props.height || 200) + 'px', pointerEvents: editing ? 'none' : undefined }} />;
     case 'divider': return <div style={{ textAlign: 'center' }}><hr className="lb-divider" style={{ borderTopColor: style.color || '#d9d3c4', borderTopWidth: (style.thickness || 1) + 'px', width: (style.width || 100) + '%' }} /></div>;
     case 'spacer': return <div style={{ height: (props.height || 40) + 'px' }} className={editing ? 'lb-spacer-edit' : undefined} />;
-    case 'feature': return <div className="lb-feature" style={{ background: style.bg || '#fff', borderRadius: (style.radius ?? 18) + 'px', textAlign: style.align }}>
+    case 'feature': return <div className="lb-feature" style={{ background: style.bg || '#fff', borderRadius: (style.radius ?? 18) + 'px', textAlign: style.align, color: style.color || undefined }}>
       {props.icon && <b style={{ color: ctx.gold }}>{text(props.icon)}</b>}<h3>{text(props.title)}</h3><p>{text(props.text)}</p></div>;
     case 'layoutMap': return props.mode === 'button'
       ? <div className="lb-button-wrap" style={{ textAlign: 'center' }}><a className="lb-button" href={editing ? undefined : ctx.layoutUrl} style={{ background: ctx.accent }}>Open live plot map ↗</a></div>

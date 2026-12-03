@@ -1,3 +1,5 @@
+import { galleryItemHtml, galleryHtml, ytId } from './maepGallery.js';
+
 // Right-side "Content" panel for the Advanced editor.
 // For the selected element it finds the module it belongs to (accordion, tabs, carousel, card,
 // button, map, form …) and shows the fields that module needs: every text, links, images,
@@ -161,6 +163,18 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
         field('Icon to text space (px)', parseInt(st['--li-space']) || 10, v => sty({ '--li-space': (Number(v) || 0) + 'px' }), { type: 'number' }),
         select('Columns (computer)', String(st['--li-cols'] || '1'), [['1', '1'], ['2', '2'], ['3', '3']], v => sty({ '--li-cols': v }))),
       has(L, 'maep-list') ? null : h('p', { class: 'acp-hint' }, 'Changing any option switches this list to the icon style.'));
+  };
+  // Upload any file (video here) and hand back its public link.
+  const fileButton = (label, accept, onUrl) => {
+    const msg = h('small', { class: 'acp-msg' });
+    const file = h('input', { type: 'file', accept, hidden: true, onChange: async e => {
+      const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+      if (!upload) { msg.textContent = 'Upload is not available here.'; return; }
+      if (f.size > 50 * 1024 * 1024) { msg.textContent = 'Video must be under 50 MB. For long videos use a YouTube link.'; return; }
+      msg.textContent = 'Uploading… ' + Math.round(f.size / 1048576) + ' MB';
+      try { const u = await upload(f); msg.textContent = 'Uploaded ✓'; onUrl(u); } catch (err) { msg.textContent = err.message || 'Upload failed'; }
+    } });
+    return h('div', { class: 'acp-img' }, h('label', { class: 'acp-upload' }, label, file), msg);
   };
   const imageField = (label, getSrc, setSrc) => {
     const src = getSrc() || '';
@@ -353,8 +367,45 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
       ];
     },
     gallery(root) {
-      const cols = kids(root);
-      return [repeater('Photos', root, cols, c => [imageOfComp('Photo', c)], { addLabel: '+ Add photo' })];
+      const tiles = kids(root).filter(c => has(c, 'maep-gal-item'));
+      if (!tiles.length) {
+        // Older gallery (plain pictures in columns): edit photos, or switch to the pop-up gallery.
+        const cols = kids(root);
+        const imgs = find(root, c => kindOf(c) === 'image').map(im => ({ type: 'image', src: im.get('src'), caption: attr(im, 'alt') || '' }));
+        return [
+          section('Upgrade', h('p', { class: 'acp-hint' }, 'Switch to the new gallery: photos and videos, 5 per row, pop-up slide show.'),
+            btn('Switch to pop-up gallery', () => { const parent = root.parent(); const at = parent.components().indexOf(root); um?.start?.(); const [n] = parent.append(galleryHtml(imgs, 5), { at }); root.remove(); um?.stop?.(); editor.select(n); }, 'acp-add')),
+          repeater('Photos', root, cols, c => [imageOfComp('Photo', c)], { addLabel: '+ Add photo' }),
+        ];
+      }
+      const data = t => ({ type: attr(t, 'data-type') === 'video' ? 'video' : 'image', src: attr(t, 'data-src') || '', caption: attr(t, 'data-caption') || '' });
+      const replace = (t, d) => { const at = root.components().indexOf(t); root.append(galleryItemHtml(d), { at }); t.remove(); };
+      const setCaption = (t, v) => {
+        t.addAttributes({ 'data-caption': v });
+        const cap = first(t, c => has(c, 'maep-gal-cap'));
+        if (cap && v) cap.components(esc(v)); else if (cap && !v) cap.remove(); else if (v) t.append('<figcaption class="maep-gal-cap">' + esc(v) + '</figcaption>');
+      };
+      const cols = String((root.getStyle?.() || {})['--gal-cols'] || '5');
+      return [
+        section('Layout', select('Items per row (computer)', cols, [['3', '3'], ['4', '4'], ['5', '5'], ['6', '6']], v => root.addStyle({ '--gal-cols': v })),
+          h('p', { class: 'acp-hint' }, 'Tablet shows 3 per row, mobile 2. Clicking any photo or video opens the pop-up slide show (on the live page).')),
+        repeater('Items', root, tiles, t => {
+          const d = data(t);
+          return [
+            h('div', { class: 'acp-seg' }, btn('🖼 Photo', () => { if (d.type !== 'image') run(() => replace(t, { ...d, type: 'image', src: '' })); }, d.type === 'image' ? 'on' : ''), btn('🎬 Video', () => { if (d.type !== 'video') run(() => replace(t, { ...d, type: 'video', src: '' })); }, d.type === 'video' ? 'on' : '')),
+            d.type === 'image'
+              ? imageField('Photo', () => d.src, v => run(() => replace(t, { ...d, src: v })))
+              : h('div', { class: 'acp-img' },
+                fileButton('⬆ Upload video (MP4, up to 50 MB)', 'video/mp4,video/webm,video/quicktime', u => run(() => replace(t, { ...d, src: u }))),
+                field('or YouTube / video link', d.src, v => { if (/^https?:\/\//.test(v) || ytId(v)) run(() => replace(t, { ...d, src: v.trim() })); }, { placeholder: 'https://youtu.be/…' })),
+            field('Caption (shown on hover and in the pop-up)', d.caption, v => setCaption(t, v)),
+          ];
+        }, {
+          addLabel: '+ Add photo',
+          onAdd: () => root.append(galleryItemHtml({ type: 'image', src: 'https://placehold.co/800x600?text=New+photo', caption: '' })),
+        }),
+        btn('+ Add video', () => run(() => root.append(galleryItemHtml({ type: 'video', src: '', caption: 'New video' }))), 'acp-add'),
+      ];
     },
     amenities(root) { return EDIT.list(first(root, c => ['ul', 'ol'].includes(tag(c))) || root, root); },
     list(listComp, outer) {
@@ -454,10 +505,18 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
     },
     video(root) {
       const id = root.get('videoId') || '';
-      return [section('Video', field('YouTube link or video ID', id ? 'https://youtu.be/' + id : '', v => {
-        const m = String(v).match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{6,})/) || String(v).match(/^([\w-]{6,})$/);
-        if (m) root.set({ provider: 'yt', videoId: m[1] });
-      }), sizeField('Height', root, 'height'))];
+      const src = root.get('provider') === 'so' ? (root.get('src') || '') : (id ? 'https://youtu.be/' + id : '');
+      return [section('Video',
+        fileButton('⬆ Upload video (MP4, up to 50 MB)', 'video/mp4,video/webm,video/quicktime', u => run(() => { root.set('provider', 'so'); root.set('src', u); root.addAttributes({ src: u }); })),
+        field('or YouTube / video link', src, v => {
+          const y = ytId(v);
+          if (y) root.set({ provider: 'yt', videoId: y });
+          else if (/^https?:\/\/.+\.(mp4|webm|mov)(\?|$)/i.test(v.trim())) { root.set('provider', 'so'); root.set('src', v.trim()); }
+        }, { placeholder: 'https://youtu.be/… or https://…/video.mp4' }),
+        check('Show player controls', root.get('controls') !== false, on => root.set('controls', on)),
+        check('Auto play (muted)', Boolean(root.get('autoplay')), on => root.set({ autoplay: on, muted: on })),
+        check('Loop', Boolean(root.get('loop')), on => root.set('loop', on)),
+        sizeField('Height', root, 'height'))];
     },
     divider(root) {
       const st = root.getStyle?.() || {};

@@ -1,6 +1,7 @@
 // Public view of a page made in the Advanced (GrapesJS) editor.
 import React, { useEffect, useMemo, useRef } from 'react';
 import { wireWidgets, autoplayCarousels } from './maepWidgets.js';
+import { wireGallery } from './maepGallery.js';
 
 const ALLOWED_FRAME = /^(\/|https:\/\/(www\.youtube\.com|youtube\.com|player\.vimeo\.com|maps\.google\.com|www\.google\.com|maryanneliteproperties\.netlify\.app)\/)/i;
 
@@ -48,8 +49,8 @@ export default function AdvancedPageView({ advanced, projectName }) {
   const ref = useRef(null);
   const html = useMemo(() => cleanHtml(advanced?.html), [advanced?.html]);
   useEffect(() => {
-    const a = wireEnquiryForms(ref.current, projectName), b = wireWidgets(ref.current), c = autoplayCarousels(ref.current);
-    return () => { a(); b(); c(); };
+    const a = wireEnquiryForms(ref.current, projectName), b = wireWidgets(ref.current), c = autoplayCarousels(ref.current), d = wireGallery(ref.current);
+    return () => { a(); b(); c(); d(); };
   }, [html, projectName]);
   return <main className="lb-advanced-page">
     <style>{cleanCss(advanced?.css)}</style>

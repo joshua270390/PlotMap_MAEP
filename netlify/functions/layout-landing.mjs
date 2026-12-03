@@ -132,22 +132,32 @@ export default async function handler(request) {
     const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" }[type];
     const path = folder + "/" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + "." + ext;
     try {
-      const signed = await fetch(cfg.url + "/storage/v1/object/upload/sign/" + encodeURIComponent(cfg.mediaBucket) + "/" + path, {
-        method: "POST",
-        headers: { apikey: cfg.key, Authorization: "Bearer " + cfg.key, "Content-Type": "application/json" },
-        body: "{}",
-        signal: AbortSignal.timeout(15000),
+      const auth = { apikey: cfg.key, Authorization: "Bearer " + cfg.key, "Content-Type": "application/json" };
+      const sign = () => fetch(cfg.url + "/storage/v1/object/upload/sign/" + encodeURIComponent(cfg.mediaBucket) + "/" + path, {
+        method: "POST", headers: auth, body: "{}", signal: AbortSignal.timeout(15000),
       });
-      const data = await signed.json().catch(() => ({}));
-      if (!signed.ok || !data.token) {
+      let signed = await sign();
+      let data = await signed.json().catch(() => ({}));
+      // First upload ever: create the public image bucket, then sign again.
+      if (!signed.ok && /bucket|not.?found/i.test(String(data?.message || data?.error || "") + signed.status)) {
+        await fetch(cfg.url + "/storage/v1/bucket", {
+          method: "POST", headers: auth, signal: AbortSignal.timeout(15000),
+          body: JSON.stringify({ id: cfg.mediaBucket, name: cfg.mediaBucket, public: true, file_size_limit: 8 * 1024 * 1024, allowed_mime_types: ["image/png", "image/jpeg", "image/webp", "image/gif"] }),
+        }).catch(() => null);
+        signed = await sign();
+        data = await signed.json().catch(() => ({}));
+      }
+      // Supabase answers { url: "/object/upload/sign/<bucket>/<path>?token=…" } (older versions: { token }).
+      const token = data.token || (String(data.url || "").match(/[?&]token=([^&]+)/) || [])[1];
+      if (!signed.ok || !token) {
         const missing = /bucket/i.test(String(data?.message || data?.error || ""));
         return json({ ok: false, error: missing
           ? "Image storage is not set up yet. Run supabase/migrations/20261202_landing_media.sql in the Supabase SQL Editor."
-          : "Could not prepare the image upload." }, 502);
+          : "Could not prepare the image upload. " + String(data?.message || data?.error || "").slice(0, 120) }, 502);
       }
       return json({
         ok: true,
-        uploadUrl: cfg.url + "/storage/v1/object/upload/sign/" + encodeURIComponent(cfg.mediaBucket) + "/" + path + "?token=" + encodeURIComponent(data.token),
+        uploadUrl: cfg.url + "/storage/v1/object/upload/sign/" + encodeURIComponent(cfg.mediaBucket) + "/" + path + "?token=" + (data.token ? encodeURIComponent(data.token) : token),
         publicUrl: cfg.url + "/storage/v1/object/public/" + encodeURIComponent(cfg.mediaBucket) + "/" + path,
       });
     } catch {

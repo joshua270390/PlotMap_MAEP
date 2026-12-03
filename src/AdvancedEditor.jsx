@@ -91,7 +91,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
         const box = document.createElement('div'); box.className = 'adv-img-trait';
         box.innerHTML = '<div class="adv-img-prev"><img alt=""></div><label class="adv-img-btn">⬆ Upload image<input type="file" accept="image/*" hidden></label><button type="button" class="adv-img-lib">Choose from uploaded</button><input class="adv-img-url" type="text" placeholder="or paste image link (https://…)"><small class="adv-img-msg"></small>';
         const img = box.querySelector('img'), url = box.querySelector('.adv-img-url'), msg = box.querySelector('.adv-img-msg');
-        const show = () => { const src = component.get('src') || ''; img.src = src; img.style.display = src && !/^data:image\/svg/.test(src) ? '' : 'none'; url.value = /^data:/.test(src) ? '' : src; };
+        const show = () => { const src = String(component.get('src') || ''); const real = /^(https?:|\/|data:image\/(png|jpe?g|webp|gif))/i.test(src); img.src = real ? src : ''; img.style.display = real ? '' : 'none'; url.value = /^(https?:|\/)/i.test(src) ? src : ''; };
         const setSrc = src => { component.set('src', src); editor.AssetManager.add({ src }); show(); };
         box.querySelector('input[type=file]').addEventListener('change', async e => {
           const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;

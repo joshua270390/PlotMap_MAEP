@@ -300,23 +300,12 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
   };
 
   // Tab button colours (active and normal) as CSS variables on the tabs box.
-  const TAB_PRESETS = [
-    ['Green', { '--tab-active-bg': '#0f3b33', '--tab-active-color': '#ffffff', '--tab-active-border': '#0f3b33', '--tab-bg': '#ffffff', '--tab-color': '#1f2a37', '--tab-border': '#d6dde8' }],
-    ['Gold', { '--tab-active-bg': '#c9a14a', '--tab-active-color': '#1f2a37', '--tab-active-border': '#c9a14a', '--tab-bg': '#fffaf0', '--tab-color': '#5b4a1f', '--tab-border': '#ecd9ad' }],
-    ['Maroon', { '--tab-active-bg': '#7f1d1d', '--tab-active-color': '#ffffff', '--tab-active-border': '#7f1d1d', '--tab-bg': '#ffffff', '--tab-color': '#7f1d1d', '--tab-border': '#f1c9c9' }],
-    ['Navy', { '--tab-active-bg': '#1e3a8a', '--tab-active-color': '#ffffff', '--tab-active-border': '#1e3a8a', '--tab-bg': '#eef2ff', '--tab-color': '#1e3a8a', '--tab-border': '#c7d2fe' }],
-    ['Outline', { '--tab-active-bg': '#ffffff', '--tab-active-color': '#0f3b33', '--tab-active-border': '#0f3b33', '--tab-bg': '#ffffff', '--tab-color': '#64748b', '--tab-border': '#e2e8f0' }],
-  ];
   const tabColours = root => {
     const st = root.getStyle?.() || {};
     const v = (k, d) => st[k] || d;
     const set = obj => { root.addStyle(obj); };
     const col = (label, key, def) => field(label, v(key, def), x => set({ [key]: x }), { type: 'color' });
     return section('Tab colours',
-      h('div', { class: 'acp-quick' }, h('span', {}, 'Quick:'), ...TAB_PRESETS.map(([n, o]) => {
-        const b = btn(n, () => { set(o); render(); }, 'acp-chip acp-swatch');
-        b.style.setProperty('--sw', o['--tab-active-bg']); return b;
-      })),
       h('div', { class: 'acp-sub' }, 'Active tab'),
       h('div', { class: 'acp-grid3' }, col('Background', '--tab-active-bg', '#0f3b33'), col('Text', '--tab-active-color', '#ffffff'), col('Border', '--tab-active-border', '#0f3b33')),
       h('div', { class: 'acp-sub' }, 'Other tabs'),
@@ -577,8 +566,8 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
       const id = root.get('videoId') || '';
       const src = root.get('provider') === 'so' ? (root.get('src') || '') : (id ? 'https://youtu.be/' + id : '');
       const hasVideo = (root.get('provider') === 'so' && root.get('src')) || (root.get('provider') !== 'so' && id);
-      const bulkVideos = bulkZone({ title: 'Many videos at once', label: '⬆ Bulk upload videos', accept: 'video/mp4,video/webm,video/quicktime',
-        hint: 'One video: it goes here. Several videos: this becomes a Video grid (5 per row, change below).',
+      const bulkVideos = bulkZone({ title: 'Upload videos', label: '⬆ Upload videos (one or many)', accept: 'video/mp4,video/webm,video/quicktime',
+        hint: 'MP4 / WEBM / MOV up to 50 MB each. One video: it goes here. Several videos: this becomes a Video grid (5 per row).',
         onDone: ok => {
           if (ok.length === 1) return run(() => { root.set('provider', 'so'); root.set('src', ok[0].src); root.addAttributes({ src: ok[0].src }); });
           const parent = root.parent(); if (!parent) return;
@@ -588,8 +577,7 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
           editor.select(g);
         } });
       return [bulkVideos, section('Video',
-        fileButton('⬆ Upload video (MP4, up to 50 MB)', 'video/mp4,video/webm,video/quicktime', u => run(() => { root.set('provider', 'so'); root.set('src', u); root.addAttributes({ src: u }); })),
-        field('or YouTube / video link', src, v => {
+        field('YouTube / video link', src, v => {
           const y = ytId(v);
           if (y) root.set({ provider: 'yt', videoId: y });
           else if (/^https?:\/\/.+\.(mp4|webm|mov)(\?|$)/i.test(v.trim())) { root.set('provider', 'so'); root.set('src', v.trim()); }

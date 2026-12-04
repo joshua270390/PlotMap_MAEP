@@ -139,7 +139,7 @@ const Tooltip = forwardRef(({ status, vpRef, ax, details = {} }, ref) => {
     el.current.style.transform = `translate(${x}px,${y}px)`;
   });
   const s = t ? status[t.id] || 'a' : 'a', a = t ? ax.areaOf(t.id) : 0, [c, rem] = cents(a);
-  const customer = t ? (details[ax.lbl(t.id)] || details[String(t.id)]) : null;
+  const customer = t ? (details[String(t.id)] || details[ax.lbl(t.id)]) : null;
   return (
     <div id="tip" role="tooltip" hidden={!t} ref={el}>
       {t && <>

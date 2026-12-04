@@ -204,7 +204,8 @@ function PlotMapApp({ geometry, backToProject = null }) {
         const j = await r.json();
         if (stop || !j.ok) return;
         const m = {};
-        P.forEach(([id]) => { const plotLabel = String(geometry.plotLabels?.[id] ?? id); const v = j.plots[plotLabel] || j.plots[String(id)]; if (v) m[id] = toStatus(v); });
+        // Inventory number first: on a renumbered map a plot's label can equal another plot's number.
+        P.forEach(([id]) => { const plotLabel = String(geometry.plotLabels?.[id] ?? id); const v = j.plots[String(id)] || j.plots[plotLabel]; if (v) m[id] = toStatus(v); });
         const key = JSON.stringify([m, j.details || {}]);
         if (key === plotsJson.current) return;      // nothing changed: skip re-render
         plotsJson.current = key;
@@ -349,11 +350,11 @@ function PlotMapApp({ geometry, backToProject = null }) {
           addMode={addMode} setAddMode={setAddMode} clearSel={clearSel} onAdminAuth={handleAdminAuth} onAdminExit={() => { setAdminEnquiries([]); setCv(null); }} />}
       </PlotMap>
       {closedPlot != null && <PlotStatusModal id={closedPlot.id} status={closedPlot.status} ax={ax}
-        customer={plotDetails[ax.lbl(closedPlot.id)] || plotDetails[String(closedPlot.id)] || {}}
+        customer={plotDetails[String(closedPlot.id)] || plotDetails[ax.lbl(closedPlot.id)] || {}}
         onClose={() => setClosedPlot(null)} />}
       {unit != null && !form && (
         <UnitModal id={unit} ax={ax} status={status[unit]} setAd={setAdH} admin={adminAuthenticated && !employeeToken} onClose={closeUnit} onEnquire={() => setForm(true)}
-          reservedCustomers={plotDetails[ax.lbl(unit)]?.reservedCustomers || plotDetails[String(unit)]?.reservedCustomers || []}
+          reservedCustomers={plotDetails[String(unit)]?.reservedCustomers || plotDetails[ax.lbl(unit)]?.reservedCustomers || []}
           onViewMap={() => { const id = unit; setUnit(null); setSel(id); mapRef.current.focusOn(id); }} />
       )}
       {form && unit != null && <EnquiryModal id={unit} ax={ax} onClose={() => setForm(false)} />}

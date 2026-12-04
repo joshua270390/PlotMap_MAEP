@@ -9,7 +9,7 @@ import lbCss from './landingBlocks.css?inline';
 import './LandingBuilder.css';
 import './AdvancedEditor.css';
 import { mountContentPanel } from './advContent.js';
-import { GALLERY_CSS, galleryHtml } from './maepGallery.js';
+import { GALLERY_CSS, VIDEO_GRID_CSS, galleryHtml, videoGridHtml } from './maepGallery.js';
 import { WIDGET_CSS, PER_CSS, LIST_CSS, TAB_VAR_CSS, wireWidgets, widgetBlocks } from './maepWidgets.js';
 
 const STACK_CSS = '.maep-stack{display:flex;box-sizing:border-box;min-height:40px}.maep-stack>*{min-width:0}@media(max-width:760px){.maep-stack-m{flex-direction:column!important;align-items:stretch!important}}';
@@ -18,7 +18,7 @@ const ROW_CSS = '.maep-row{display:flex;gap:16px;box-sizing:border-box}.maep-col
 // Static HTML of a builder page, to start the advanced editor from what is already there.
 export function seedFromBuilder(page, ctx) {
   const html = page?.rows?.length ? renderToStaticMarkup(<BuilderPageView page={page} ctx={ctx} />) : '<main class="lb-page" style="background:#f6f3ec;color:#1f2a37;padding:60px 24px;text-align:center"><h1>' + (ctx.projectName || 'New page') + '</h1><p>Drag blocks from the right to build this page.</p></main>';
-  return { html, css: lbCss + '\n' + ROW_CSS + '\n' + STACK_CSS + '\n' + WIDGET_CSS + '\n' + GALLERY_CSS };
+  return { html, css: lbCss + '\n' + ROW_CSS + '\n' + STACK_CSS + '\n' + WIDGET_CSS + '\n' + GALLERY_CSS + '\n' + VIDEO_GRID_CSS };
 }
 
 const col = (w = 1) => `<div class="maep-col" style="flex:${w} 1 0"></div>`;
@@ -40,6 +40,7 @@ function addBlocks(editor, ctx) {
   add('heading', 'Title', 'T', 'Basic', '<h2 style="margin:0;font-size:34px">Your heading here</h2>');
   add('text', 'Text', '≡', 'Basic', '<p style="line-height:1.6">Write a few lines about this project.</p>');
   add('image', 'Image', '▣', 'Basic', { type: 'image', style: { 'max-width': '100%', 'border-radius': '14px' }, activate: true });
+  add('videogrid', 'Video grid', '▦', 'Basic', videoGridHtml(['https://youtu.be/dQw4w9WgXcQ', 'https://youtu.be/dQw4w9WgXcQ', 'https://youtu.be/dQw4w9WgXcQ'], 5));
   add('video', 'Video', '▶', 'Basic', { type: 'video', provider: 'yt', videoId: '', style: { width: '100%', height: '360px' } });
   add('button', 'Button', '⬭', 'Basic', `<a href="${ctx.layoutUrl}" style="display:inline-block;padding:14px 26px;background:#0f3b33;color:#fff;border-radius:30px;font-weight:700;text-decoration:none">View Layout</a>`);
   add('list', 'List', '☰', 'Basic', '<ul class="maep-list" data-maep="list" data-gjs-name="List" style="--li-icon:\'\\2713\';--li-color:#c9a14a"><li>DTCP approved layout</li><li>Bank loan available</li><li>Clear title documents</li><li>Ready to register</li></ul>');
@@ -394,6 +395,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       if (!css.includes('.maep-list')) editor.addStyle(LIST_CSS);
       if (!css.includes('--tab-active-bg')) editor.addStyle(TAB_VAR_CSS);
       if (!css.includes('.maep-gal-item')) editor.addStyle(GALLERY_CSS);
+      if (!css.includes('.maep-video-grid')) editor.addStyle(VIDEO_GRID_CSS);
       nameAll();
     });
     editor.on('component:add', nameAll); editor.on('component:remove', nameAll); editor.on('sorter:drag:end', nameAll);

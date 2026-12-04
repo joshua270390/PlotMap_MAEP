@@ -417,7 +417,45 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
         if (cap && v) cap.components(esc(v)); else if (cap && !v) cap.remove(); else if (v) t.append('<figcaption class="maep-gal-cap">' + esc(v) + '</figcaption>');
       };
       const cols = String((root.getStyle?.() || {})['--gal-cols'] || '5');
+      // Bulk upload: pick or drop many photos and videos at once; sample (placeholder) tiles are replaced.
+      const bulk = () => {
+        const msg = h('small', { class: 'acp-msg' });
+        const go = async files => {
+          files = [...files].filter(f => /^(image|video)\//.test(f.type));
+          if (!files.length) { msg.textContent = 'Choose photos (JPG, PNG, WEBP, GIF) or videos (MP4, WEBM, MOV).'; return; }
+          if (!upload) { msg.textContent = 'Upload is not available here.'; return; }
+          const done = [], failed = [];
+          let next = 0, finished = 0;
+          const one = async () => {
+            while (next < files.length) {
+              const k = next++, f = files[k], isVid = f.type.startsWith('video/');
+              if (f.size > (isVid ? 50 : 8) * 1048576) { failed.push(f.name + ' (too big)'); finished++; continue; }
+              try { done[k] = { type: isVid ? 'video' : 'image', src: await upload(f), caption: '' }; }
+              catch (err) { failed.push(f.name); }
+              finished++;
+              msg.textContent = 'Uploading ' + finished + ' / ' + files.length + '…';
+            }
+          };
+          msg.textContent = 'Uploading 0 / ' + files.length + '…';
+          await Promise.all([one(), one(), one()]);
+          const ok = done.filter(Boolean);
+          if (ok.length) run(() => {
+            editor.select(root); // the clicked sample tile may be removed below
+            kids(root).filter(t => has(t, 'maep-gal-item') && /placehold\.co/.test(attr(t, 'data-src') || '')).forEach(t => t.remove());
+            ok.forEach(d => root.append(galleryItemHtml(d)));
+          });
+          setTimeout(() => { const m = host.querySelector('.acp-bulk .acp-msg'); if (m) m.textContent = ok.length + ' added' + (failed.length ? ' · not uploaded: ' + failed.join(', ') : ' ✓'); }, 80);
+        };
+        const input = h('input', { type: 'file', multiple: true, accept: 'image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime', hidden: true, onChange: e => { const fl = e.target.files; go(fl); e.target.value = ''; } });
+        const zone = h('label', { class: 'acp-drop' }, h('b', {}, '⬆ Bulk upload photos & videos'), h('span', {}, 'Select many files, or drag & drop them here'), input);
+        zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('over'); });
+        zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+        zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('over'); go(e.dataTransfer.files); });
+        return section('Add many at once', h('div', { class: 'acp-bulk' }, zone, msg),
+          h('p', { class: 'acp-hint' }, 'Photos up to 8 MB, videos up to 50 MB each. Sample photos are replaced by your uploads.'));
+      };
       return [
+        bulk(),
         section('Layout', select('Items per row (computer)', cols, [['3', '3'], ['4', '4'], ['5', '5'], ['6', '6']], v => root.addStyle({ '--gal-cols': v })),
           h('p', { class: 'acp-hint' }, 'Tablet shows 3 per row, mobile 2. Clicking any photo or video opens the pop-up slide show (on the live page).')),
         repeater('Items', root, tiles, t => {

@@ -163,3 +163,8 @@
 .acp-grid3 .acp-field{font-size:11px}
 .acp-swatch::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--sw);margin-right:5px;vertical-align:-1px}
 .adv .gjs-sm-property__z-index,.adv .gjs-sm-property__z-index *{opacity:1!important}.adv .gjs-sm-property__z-index input{color:#1e293b!important}
+.acp-drop{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;border:2px dashed #1f4d3d;border-radius:12px;background:linear-gradient(135deg,#eef6f2,#f5f0ff);padding:16px 10px;cursor:pointer;color:#1f4d3d}
+.acp-drop b{font-size:13px}
+.acp-drop span{font-size:11px;color:#475569}
+.acp-drop.over{background:#e0efe7;border-color:#c9a14a}
+.acp-bulk{display:flex;flex-direction:column;gap:6px}

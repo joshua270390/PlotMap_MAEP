@@ -89,9 +89,11 @@ const Plots = memo(({ P, status, filt, sel, ax, colors = {} }) => (
 ));
 const EnquiryPins = memo(({ P, enquiries, ax }) => {
   const pins = enquiries.map(item => {
-    const id = ax.findId(item.plotNumber);
+    // Bookings carry the inventory number; on a renumbered map that differs from the label shown.
+    const byInventory = P.find(row => String(row[0]) === String(item.plotNumber));
+    const id = byInventory ? byInventory[0] : ax.findId(item.plotNumber);
     if (id == null) return null;
-    const plot = P.find(row => row[0] === id);
+    const plot = byInventory || P.find(row => row[0] === id);
     if (!plot) return null;
     const points = plot[3].split(' ').map(pair => pair.split(',').map(Number));
     const topRight = points.reduce((best, point) => point[0] - point[1] > best[0] - best[1] ? point : best, points[0]);
@@ -100,7 +102,7 @@ const EnquiryPins = memo(({ P, enquiries, ax }) => {
     const names = (item.names || []).filter(Boolean);
     if (!names.length) return null;
     return <g key={String(item.plotNumber)} data-enquiry-pin="true" className="enquiry-map-pin" transform={`translate(${x} ${y}) rotate(22)`}>
-      <title>{`Enquiry for Unit ${item.plotNumber}: ${names.join(', ')}`}</title>
+      <title>{`Enquiry for Unit ${ax.lbl(id)}: ${names.join(', ')}`}</title>
       <ellipse className="pin-shadow" cx="3" cy="0.5" rx="5" ry="1.6" />
       <line className="pin-needle" x1="0" y1="0" x2="0" y2="-15" />
       <ellipse className="pin-collar" cx="0" cy="-15.5" rx="9" ry="3.6" />

@@ -267,17 +267,47 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
       h('div', { class: 'acp-addmod' }, pick, btn('+ Add', add, 'acp-add')));
   };
 
+  // Tab button colours (active and normal) as CSS variables on the tabs box.
+  const TAB_PRESETS = [
+    ['Green', { '--tab-active-bg': '#0f3b33', '--tab-active-color': '#ffffff', '--tab-active-border': '#0f3b33', '--tab-bg': '#ffffff', '--tab-color': '#1f2a37', '--tab-border': '#d6dde8' }],
+    ['Gold', { '--tab-active-bg': '#c9a14a', '--tab-active-color': '#1f2a37', '--tab-active-border': '#c9a14a', '--tab-bg': '#fffaf0', '--tab-color': '#5b4a1f', '--tab-border': '#ecd9ad' }],
+    ['Maroon', { '--tab-active-bg': '#7f1d1d', '--tab-active-color': '#ffffff', '--tab-active-border': '#7f1d1d', '--tab-bg': '#ffffff', '--tab-color': '#7f1d1d', '--tab-border': '#f1c9c9' }],
+    ['Navy', { '--tab-active-bg': '#1e3a8a', '--tab-active-color': '#ffffff', '--tab-active-border': '#1e3a8a', '--tab-bg': '#eef2ff', '--tab-color': '#1e3a8a', '--tab-border': '#c7d2fe' }],
+    ['Outline', { '--tab-active-bg': '#ffffff', '--tab-active-color': '#0f3b33', '--tab-active-border': '#0f3b33', '--tab-bg': '#ffffff', '--tab-color': '#64748b', '--tab-border': '#e2e8f0' }],
+  ];
+  const tabColours = root => {
+    const st = root.getStyle?.() || {};
+    const v = (k, d) => st[k] || d;
+    const set = obj => { root.addStyle(obj); };
+    const col = (label, key, def) => field(label, v(key, def), x => set({ [key]: x }), { type: 'color' });
+    return section('Tab colours',
+      h('div', { class: 'acp-quick' }, h('span', {}, 'Quick:'), ...TAB_PRESETS.map(([n, o]) => {
+        const b = btn(n, () => { set(o); render(); }, 'acp-chip acp-swatch');
+        b.style.setProperty('--sw', o['--tab-active-bg']); return b;
+      })),
+      h('div', { class: 'acp-sub' }, 'Active tab'),
+      h('div', { class: 'acp-grid3' }, col('Background', '--tab-active-bg', '#0f3b33'), col('Text', '--tab-active-color', '#ffffff'), col('Border', '--tab-active-border', '#0f3b33')),
+      h('div', { class: 'acp-sub' }, 'Other tabs'),
+      h('div', { class: 'acp-grid3' }, col('Background', '--tab-bg', '#ffffff'), col('Text', '--tab-color', '#1f2a37'), col('Border', '--tab-border', '#d6dde8')));
+  };
+
   // ---------- module editors ----------
   const EDIT = {
     accordion(root) {
       const items = kids(root).filter(c => tag(c) === 'details');
-      return [repeater('Items', root, items, it => {
+      const single = attr(root, 'data-single') != null;
+      const setSingle = on => run(() => {
+        if (on) { const g = 'acc-' + root.getId(); root.addAttributes({ 'data-single': '' }); kids(root).filter(c => tag(c) === 'details').forEach((d, k) => { d.addAttributes({ name: g }); if (k > 0) d.removeAttributes('open'); }); }
+        else { root.removeAttributes('data-single'); kids(root).filter(c => tag(c) === 'details').forEach(d => d.removeAttributes('name')); }
+      });
+      return [section('Behaviour', check('Only one item open at a time (opening one closes the open item)', single, setSingle)),
+        repeater('Items', root, items, it => {
         const q = first(it, c => tag(c) === 'summary'), a = kids(it).find(c => tag(c) !== 'summary');
         const qi = q && textItems(q)[0], ai = a && (textItems(a).length === 1 ? textItems(a)[0] : { comp: a, mode: 'text' });
         return [
           q ? field('Question', qi ? readText(qi) : '', v => (qi ? writeText(qi, v) : q.components(esc(v)))) : null,
           a ? field('Answer', readText(ai), v => writeText(ai, v), { multiline: true }) : null,
-          check('Open by default', attr(it, 'open') != null, on => (on ? it.addAttributes({ open: '' }) : it.removeAttributes('open'))),
+          check('Open by default', attr(it, 'open') != null, on => { if (on && single) items.forEach(x => x !== it && x.removeAttributes('open')); on ? it.addAttributes({ open: '' }) : it.removeAttributes('open'); if (single) setTimeout(render, 30); }),
         ];
       }, { addLabel: '+ Add accordion item', onAdd: () => {
         const last = items[items.length - 1]; const cl = last.clone(); cl.removeAttributes('open');
@@ -292,6 +322,7 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
       const activate = i => { btns.forEach((b, k) => (k === i ? b.addClass('is-active') : b.removeClass('is-active'))); panels.forEach((p, k) => (k === i ? p.addClass('is-active') : p.removeClass('is-active'))); };
       const vertical = has(root, 'maep-tabs-v');
       return [
+        tabColours(root),
         section('Layout', select('Tab position', vertical ? 'v' : 'h', [['h', 'Horizontal (tabs on top)'], ['v', 'Vertical (tabs on left)']], v => run(() => { root.removeClass(['maep-tabs-h', 'maep-tabs-v']); root.addClass('maep-tabs-' + v); }))),
         repeater('Tabs', list, btns, (b, i) => {
           const bi = textItems(b)[0];

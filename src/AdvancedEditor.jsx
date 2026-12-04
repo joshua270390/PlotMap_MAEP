@@ -10,7 +10,7 @@ import './LandingBuilder.css';
 import './AdvancedEditor.css';
 import { mountContentPanel } from './advContent.js';
 import { GALLERY_CSS, galleryHtml } from './maepGallery.js';
-import { WIDGET_CSS, PER_CSS, LIST_CSS, wireWidgets, widgetBlocks } from './maepWidgets.js';
+import { WIDGET_CSS, PER_CSS, LIST_CSS, TAB_VAR_CSS, wireWidgets, widgetBlocks } from './maepWidgets.js';
 
 const STACK_CSS = '.maep-stack{display:flex;box-sizing:border-box;min-height:40px}.maep-stack>*{min-width:0}@media(max-width:760px){.maep-stack-m{flex-direction:column!important;align-items:stretch!important}}';
 const ROW_CSS = '.maep-row{display:flex;gap:16px;box-sizing:border-box}.maep-col{flex:1 1 0;min-width:0;min-height:60px;padding:12px;box-sizing:border-box}@media(max-width:760px){.maep-row{flex-direction:column}.maep-col{width:100%}}';
@@ -392,6 +392,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       if (!css.includes('.maep-tab-panel')) editor.addStyle(WIDGET_CSS);
       else if (!css.includes('.maep-per-2')) editor.addStyle(PER_CSS);
       if (!css.includes('.maep-list')) editor.addStyle(LIST_CSS);
+      if (!css.includes('--tab-active-bg')) editor.addStyle(TAB_VAR_CSS);
       if (!css.includes('.maep-gal-item')) editor.addStyle(GALLERY_CSS);
       nameAll();
     });

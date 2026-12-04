@@ -1,4 +1,4 @@
-import { galleryItemHtml, galleryHtml, ytId } from './maepGallery.js';
+import { galleryItemHtml, galleryHtml, ytId, videoGridHtml, videoTagHtml } from './maepGallery.js';
 
 // Right-side "Content" panel for the Advanced editor.
 // For the selected element it finds the module it belongs to (accordion, tabs, carousel, card,
@@ -45,9 +45,9 @@ function kindOf(c) {
 const ICONS = ['✓', '✔', '•', '★', '➜', '›', '◆', '✦', '♥', '☎', '✉', '📍', '🏠', '🌳', '🚗', '💧', '⚡', '🛣️', '🏫', '🏥', '🛕', '🛒', '🔒', '💰', '📄', '🌿', '☀️', '🏡'];
 const cssStr = v => '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
 const fromCssStr = v => String(v || '').trim().replace(/^['"]|['"]$/g, '').replace(/\\([0-9a-f]{2,6})\s?/gi, (m, hx) => String.fromCodePoint(parseInt(hx, 16)));
-const TITLES = { accordion: 'Accordion', tabs: 'Tabs', carousel: 'Carousel', slider: 'Card slider', card: 'Advance card', stack: 'Stack', enquiry: 'Enquiry form', social: 'Social icons', video: 'Video', image: 'Image', location: 'Location map', plotmap: 'Plot map', whatsapp: 'WhatsApp button', call: 'Call button', button: 'Button / link', divider: 'Divider', list: 'List', heading: 'Title', text: 'Text', spacer: 'Spacer', gallery: 'Gallery', price: 'Price card', feature: 'Feature card', amenities: 'Amenities' };
+const TITLES = { accordion: 'Accordion', tabs: 'Tabs', carousel: 'Carousel', slider: 'Card slider', card: 'Advance card', stack: 'Stack', enquiry: 'Enquiry form', social: 'Social icons', video: 'Video', image: 'Image', location: 'Location map', plotmap: 'Plot map', whatsapp: 'WhatsApp button', call: 'Call button', button: 'Button / link', divider: 'Divider', list: 'List', heading: 'Title', text: 'Text', spacer: 'Spacer', gallery: 'Gallery', videos: 'Video grid', price: 'Price card', feature: 'Feature card', amenities: 'Amenities' };
 // Big modules win over small ones: clicking the question of an accordion edits the accordion.
-const OUTER = ['accordion', 'tabs', 'carousel', 'slider', 'card', 'enquiry', 'gallery', 'price', 'feature', 'amenities', 'social'];
+const OUTER = ['accordion', 'tabs', 'carousel', 'slider', 'card', 'enquiry', 'gallery', 'videos', 'price', 'feature', 'amenities', 'social'];
 
 function moduleOf(sel) {
   const chain = [sel, ...(sel.parents?.() || [])];
@@ -176,6 +176,38 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
     } });
     return h('div', { class: 'acp-img' }, h('label', { class: 'acp-upload' }, label, file), msg);
   };
+  // Pick or drop many files; uploads 3 at a time with progress, then hands back [{ type, src }].
+  const bulkZone = ({ title, label, accept, hint, onDone }) => {
+    const msg = h('small', { class: 'acp-msg' });
+    const go = async files => {
+      const okType = new RegExp('^(' + accept.split(',').map(x => x.trim().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('|') + ')$');
+      files = [...files].filter(f => okType.test(f.type));
+      if (!files.length) { msg.textContent = 'Choose files of this type: ' + accept.replace(/(image|video)\//g, '').toUpperCase(); return; }
+      if (!upload) { msg.textContent = 'Upload is not available here.'; return; }
+      const done = [], failed = [];
+      let next = 0, finished = 0;
+      const one = async () => {
+        while (next < files.length) {
+          const k = next++, f = files[k], isVid = f.type.startsWith('video/');
+          if (f.size > (isVid ? 50 : 8) * 1048576) { failed.push(f.name + ' (too big)'); finished++; continue; }
+          try { done[k] = { type: isVid ? 'video' : 'image', src: await upload(f) }; } catch { failed.push(f.name); }
+          finished++;
+          msg.textContent = 'Uploading ' + finished + ' / ' + files.length + '…';
+        }
+      };
+      msg.textContent = 'Uploading 0 / ' + files.length + '…';
+      await Promise.all([one(), one(), one()]);
+      const ok = done.filter(Boolean);
+      if (ok.length) onDone(ok);
+      setTimeout(() => { const m = host.querySelector('.acp-bulk .acp-msg'); if (m) m.textContent = ok.length + ' added' + (failed.length ? ' · not uploaded: ' + failed.join(', ') : ' ✓'); }, 80);
+    };
+    const input = h('input', { type: 'file', multiple: true, accept, hidden: true, onChange: e => { const fl = e.target.files; go(fl); e.target.value = ''; } });
+    const zone = h('label', { class: 'acp-drop' }, h('b', {}, label), h('span', {}, 'Select many files, or drag & drop them here'), input);
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('over'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+    zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('over'); go(e.dataTransfer.files); });
+    return section(title, h('div', { class: 'acp-bulk' }, zone, msg), hint ? h('p', { class: 'acp-hint' }, hint) : null);
+  };
   const imageField = (label, getSrc, setSrc) => {
     const src = getSrc() || '';
     const real = /^(https?:|\/|data:image\/(png|jpe?g|webp|gif))/i.test(src);
@@ -239,7 +271,7 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
 
   // A box that holds other modules (a tab's content): its own texts, the modules inside it
   // (Edit / ↑ ↓ / ✕), and "+ Add" for text, image, video, gallery, accordion …
-  const ADDABLE = [['text', 'Text'], ['heading', 'Title'], ['list', 'List'], ['image', 'Image'], ['video', 'Video'], ['gallery', 'Gallery'], ['accordion', 'Accordion'], ['card', 'Advance card'], ['carousel', 'Carousel'], ['slider', 'Card slider'], ['button', 'Button'], ['feature', 'Feature card'], ['price', 'Price card'], ['amenities', 'Amenities'], ['location', 'Location map'], ['plotmap', 'Plot map'], ['whatsapp', 'WhatsApp button'], ['call', 'Call button'], ['divider', 'Divider'], ['spacer', 'Spacer']];
+  const ADDABLE = [['text', 'Text'], ['heading', 'Title'], ['list', 'List'], ['image', 'Image'], ['video', 'Video'], ['videogrid', 'Video grid'], ['gallery', 'Gallery'], ['accordion', 'Accordion'], ['card', 'Advance card'], ['carousel', 'Carousel'], ['slider', 'Card slider'], ['button', 'Button'], ['feature', 'Feature card'], ['price', 'Price card'], ['amenities', 'Amenities'], ['location', 'Location map'], ['plotmap', 'Plot map'], ['whatsapp', 'WhatsApp button'], ['call', 'Call button'], ['divider', 'Divider'], ['spacer', 'Spacer']];
   const holder = (box, title, beforeAdd) => {
     const inside = kids(box);
     const own = textItems(box).filter(it => { const up = [it.comp, ...it.comp.parents()]; const stop = up.indexOf(box); return !up.slice(0, stop < 0 ? up.length : stop).some(c => c !== it.comp && OUTER.concat(['list', 'video', 'location', 'plotmap']).includes(kindOf(c))); });
@@ -417,45 +449,14 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
         if (cap && v) cap.components(esc(v)); else if (cap && !v) cap.remove(); else if (v) t.append('<figcaption class="maep-gal-cap">' + esc(v) + '</figcaption>');
       };
       const cols = String((root.getStyle?.() || {})['--gal-cols'] || '5');
-      // Bulk upload: pick or drop many photos and videos at once; sample (placeholder) tiles are replaced.
-      const bulk = () => {
-        const msg = h('small', { class: 'acp-msg' });
-        const go = async files => {
-          files = [...files].filter(f => /^(image|video)\//.test(f.type));
-          if (!files.length) { msg.textContent = 'Choose photos (JPG, PNG, WEBP, GIF) or videos (MP4, WEBM, MOV).'; return; }
-          if (!upload) { msg.textContent = 'Upload is not available here.'; return; }
-          const done = [], failed = [];
-          let next = 0, finished = 0;
-          const one = async () => {
-            while (next < files.length) {
-              const k = next++, f = files[k], isVid = f.type.startsWith('video/');
-              if (f.size > (isVid ? 50 : 8) * 1048576) { failed.push(f.name + ' (too big)'); finished++; continue; }
-              try { done[k] = { type: isVid ? 'video' : 'image', src: await upload(f), caption: '' }; }
-              catch (err) { failed.push(f.name); }
-              finished++;
-              msg.textContent = 'Uploading ' + finished + ' / ' + files.length + '…';
-            }
-          };
-          msg.textContent = 'Uploading 0 / ' + files.length + '…';
-          await Promise.all([one(), one(), one()]);
-          const ok = done.filter(Boolean);
-          if (ok.length) run(() => {
+      return [
+        bulkZone({ title: 'Add many at once', label: '⬆ Bulk upload photos & videos', accept: 'image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime',
+          hint: 'Photos up to 8 MB, videos up to 50 MB each. Sample photos are replaced by your uploads.',
+          onDone: ok => run(() => {
             editor.select(root); // the clicked sample tile may be removed below
             kids(root).filter(t => has(t, 'maep-gal-item') && /placehold\.co/.test(attr(t, 'data-src') || '')).forEach(t => t.remove());
-            ok.forEach(d => root.append(galleryItemHtml(d)));
-          });
-          setTimeout(() => { const m = host.querySelector('.acp-bulk .acp-msg'); if (m) m.textContent = ok.length + ' added' + (failed.length ? ' · not uploaded: ' + failed.join(', ') : ' ✓'); }, 80);
-        };
-        const input = h('input', { type: 'file', multiple: true, accept: 'image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime', hidden: true, onChange: e => { const fl = e.target.files; go(fl); e.target.value = ''; } });
-        const zone = h('label', { class: 'acp-drop' }, h('b', {}, '⬆ Bulk upload photos & videos'), h('span', {}, 'Select many files, or drag & drop them here'), input);
-        zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('over'); });
-        zone.addEventListener('dragleave', () => zone.classList.remove('over'));
-        zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('over'); go(e.dataTransfer.files); });
-        return section('Add many at once', h('div', { class: 'acp-bulk' }, zone, msg),
-          h('p', { class: 'acp-hint' }, 'Photos up to 8 MB, videos up to 50 MB each. Sample photos are replaced by your uploads.'));
-      };
-      return [
-        bulk(),
+            ok.forEach(d => root.append(galleryItemHtml({ ...d, caption: '' })));
+          }) }),
         section('Layout', select('Items per row (computer)', cols, [['3', '3'], ['4', '4'], ['5', '5'], ['6', '6']], v => root.addStyle({ '--gal-cols': v })),
           h('p', { class: 'acp-hint' }, 'Tablet shows 3 per row, mobile 2. Clicking any photo or video opens the pop-up slide show (on the live page).')),
         repeater('Items', root, tiles, t => {
@@ -575,7 +576,18 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
     video(root) {
       const id = root.get('videoId') || '';
       const src = root.get('provider') === 'so' ? (root.get('src') || '') : (id ? 'https://youtu.be/' + id : '');
-      return [section('Video',
+      const hasVideo = (root.get('provider') === 'so' && root.get('src')) || (root.get('provider') !== 'so' && id);
+      const bulkVideos = bulkZone({ title: 'Many videos at once', label: '⬆ Bulk upload videos', accept: 'video/mp4,video/webm,video/quicktime',
+        hint: 'One video: it goes here. Several videos: this becomes a Video grid (5 per row, change below).',
+        onDone: ok => {
+          if (ok.length === 1) return run(() => { root.set('provider', 'so'); root.set('src', ok[0].src); root.addAttributes({ src: ok[0].src }); });
+          const parent = root.parent(); if (!parent) return;
+          const list = (hasVideo ? [root.get('provider') === 'so' ? root.get('src') : 'https://youtu.be/' + id] : []).concat(ok.map(o => o.src));
+          const at = parent.components().indexOf(root);
+          um?.start?.(); const [g] = parent.append(videoGridHtml(list, 5), { at }); root.remove(); um?.stop?.();
+          editor.select(g);
+        } });
+      return [bulkVideos, section('Video',
         fileButton('⬆ Upload video (MP4, up to 50 MB)', 'video/mp4,video/webm,video/quicktime', u => run(() => { root.set('provider', 'so'); root.set('src', u); root.addAttributes({ src: u }); })),
         field('or YouTube / video link', src, v => {
           const y = ytId(v);
@@ -586,6 +598,22 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
         check('Auto play (muted)', Boolean(root.get('autoplay')), on => root.set({ autoplay: on, muted: on })),
         check('Loop', Boolean(root.get('loop')), on => root.set('loop', on)),
         sizeField('Height', root, 'height'))];
+    },
+    videos(root) {
+      const vids = kids(root);
+      const srcOf = v => (v.get('provider') === 'so' ? v.get('src') || attr(v, 'src') : (v.get('videoId') ? 'https://youtu.be/' + v.get('videoId') : attr(v, 'src') || ''));
+      const replace = (v, src) => { const at = root.components().indexOf(v); root.append(videoTagHtml(src), { at }); v.remove(); };
+      const cols = String((root.getStyle?.() || {})['--vg-cols'] || '5');
+      return [
+        bulkZone({ title: 'Add many at once', label: '⬆ Bulk upload videos', accept: 'video/mp4,video/webm,video/quicktime', hint: 'Videos up to 50 MB each. For long videos use YouTube links.',
+          onDone: ok => run(() => ok.forEach(o => root.append(videoTagHtml(o.src)))) }),
+        section('Layout', select('Videos per row (computer)', cols, [['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6']], v => root.addStyle({ '--vg-cols': v })),
+          h('p', { class: 'acp-hint' }, 'Tablet shows 2 per row, mobile 1.')),
+        repeater('Videos', root, vids, v => [
+          fileButton('⬆ Replace with upload', 'video/mp4,video/webm,video/quicktime', u => run(() => replace(v, u))),
+          field('or YouTube / video link', srcOf(v), x => { if (/^https?:\/\//.test(x) || ytId(x)) run(() => replace(v, x.trim())); }, { placeholder: 'https://youtu.be/…' }),
+        ], { addLabel: '+ Add video (YouTube link)', onAdd: () => root.append(videoTagHtml('https://youtu.be/dQw4w9WgXcQ')) }),
+      ];
     },
     divider(root) {
       const st = root.getStyle?.() || {};

@@ -17,8 +17,25 @@ export const GALLERY_CSS = `
 @media(max-width:760px){.maep-gallery{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px;row-gap:10px}}
 `;
 
+export const VIDEO_GRID_CSS = `
+.maep-video-grid{display:grid;grid-template-columns:repeat(var(--vg-cols,5),minmax(0,1fr));column-gap:14px;row-gap:14px;padding:8px}
+.maep-video-grid>video,.maep-video-grid>iframe{width:100%;height:auto;aspect-ratio:16/9;border-radius:14px;background:#000;display:block;border:0;box-shadow:0 10px 26px rgba(15,23,42,.14)}
+@media(max-width:992px){.maep-video-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.maep-video-grid{grid-template-columns:1fr}}
+`;
+
 export const ytId = url => (String(url || '').match(/(?:youtu\.be\/|[?&]v=|embed\/|shorts\/)([\w-]{6,})/) || String(url || '').match(/^([\w-]{11})$/) || [])[1] || '';
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+// Video grid: several players side by side (uploaded files or YouTube links).
+export function videoTagHtml(src) {
+  const id = ytId(src);
+  return id ? `<iframe src="https://www.youtube.com/embed/${id}" title="Video" allow="encrypted-media; fullscreen" allowfullscreen></iframe>`
+    : `<video src="${esc(src)}" controls playsinline preload="metadata"></video>`;
+}
+export function videoGridHtml(srcs, cols = 5) {
+  return `<div class="maep-video-grid" data-maep="videos" data-gjs-name="Video grid" style="--vg-cols:${cols}">${srcs.map(videoTagHtml).join('')}</div>`;
+}
 
 // One tile. item = { type: 'image'|'video', src, caption }
 export function galleryItemHtml({ type = 'image', src = '', caption = '' } = {}) {

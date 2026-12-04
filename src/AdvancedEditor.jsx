@@ -71,6 +71,35 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       create() { const el = document.createElement('div'); el.className = 'adv-sm-sep'; return el; },
       emit() {}, update() {}, destroy() {},
     });
+    // Format: Bold / Italic / Underline toggles for the selected element (follows Desktop / Tablet / Mobile).
+    const maepFormatPlugin = ed => ed.StyleManager.addType('maep-format', {
+      create() {
+        const el = document.createElement('div'); el.className = 'adv-format';
+        const defs = [
+          ['b', 'B', 'Bold', cs => Number(cs.fontWeight) >= 600 || cs.fontWeight === 'bold', on => ({ 'font-weight': on ? '700' : '400' })],
+          ['i', 'I', 'Italic', cs => cs.fontStyle === 'italic', on => ({ 'font-style': on ? 'italic' : 'normal' })],
+          ['u', 'U', 'Underline', cs => /underline/.test(cs.textDecorationLine || cs.textDecoration), on => ({ 'text-decoration': on ? 'underline' : 'none' })],
+        ];
+        const btns = defs.map(([k, t, tip, isOn, style]) => {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'adv-fmt adv-fmt-' + k; b.textContent = t; b.title = tip + ' (' + ({ b: 'Ctrl+B', i: 'Ctrl+I', u: 'Ctrl+U' })[k] + ')';
+          b.addEventListener('click', () => {
+            const c = ed.getSelected(); const node = c?.getEl?.(); if (!node) return;
+            const on = !isOn(node.ownerDocument.defaultView.getComputedStyle(node));
+            const sm = ed.StyleManager;
+            if (sm.addStyleTargets && sm.getSelected?.()) sm.addStyleTargets(style(on)); else c.addStyle(style(on));
+            setTimeout(read, 30);
+          });
+          el.appendChild(b); return [b, isOn];
+        });
+        const read = () => { const node = ed.getSelected()?.getEl?.(); const cs = node && node.ownerDocument.defaultView.getComputedStyle(node); btns.forEach(([b, isOn]) => b.classList.toggle('on', Boolean(cs && isOn(cs)))); };
+        el.__read = read; read();
+        const evs = 'component:toggled component:styleUpdate change:device device:select undo redo';
+        const later = () => { read(); setTimeout(read, 400); };
+        ed.on(evs, later); el.__off = () => ed.off(evs, later);
+        return el;
+      },
+      emit() {}, update({ el }) { el?.__read?.(); }, destroy({ el }) { el?.__off?.(); },
+    });
     const maepAttrPlugin = ed => ed.StyleManager.addType('maep-attr', {
       create({ property }) {
         const kind = property.get('kind');
@@ -111,7 +140,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       destroy({ el }) { el?.__off?.(); },
     });
     const editor = grapesjs.init({
-      plugins: [maepSepPlugin, maepAttrPlugin],
+      plugins: [maepSepPlugin, maepFormatPlugin, maepAttrPlugin],
       container: canvasRef.current, height: '100%', width: 'auto', fromElement: false, storageManager: false,
       panels: { defaults: [] },
       colorPicker: { appendTo: 'parent', offset: { top: 30, left: -150 } },
@@ -122,7 +151,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
         // General = size + typography + colours/backgrounds, a divider, then position; Box Model = margin/padding/border;
         // Decorations removed; Extra has custom class / id / style; Flex layout is added last.
         sectors: [
-          { id: 'general', name: 'General', open: true, properties: ['width', 'height', 'max-width', 'min-height', 'font-family', 'font-size', 'font-weight', 'letter-spacing', 'color', 'background-color', 'box-shadow', { extend: 'background', label: 'Background Image' }, 'line-height', 'text-align', 'text-shadow', { type: 'maep-sep', property: '--maep-sep-general', label: ' ', full: true }, 'display', { type: 'number', property: 'z-index', label: 'Z-index', default: 'auto', units: [], min: -9999, max: 9999, step: 1 }, 'float', 'position', 'top', 'right', 'left', 'bottom'] },
+          { id: 'general', name: 'General', open: true, properties: ['width', 'height', 'max-width', 'min-height', 'font-family', 'font-size', 'font-weight', 'letter-spacing', { type: 'maep-format', property: '--maep-format', label: 'Format', full: true }, 'color', 'background-color', 'box-shadow', { extend: 'background', label: 'Background Image' }, 'line-height', 'text-align', 'text-shadow', { type: 'maep-sep', property: '--maep-sep-general', label: ' ', full: true }, 'display', { type: 'number', property: 'z-index', label: 'Z-index', default: 'auto', units: [], min: -9999, max: 9999, step: 1 }, 'float', 'position', 'top', 'right', 'left', 'bottom'] },
           { id: 'box-model', name: 'Box Model', open: false, properties: ['margin', 'padding', 'border-radius', 'border'] },
           { id: 'extra', name: 'Extra', open: false, properties: [
             { type: 'maep-attr', property: '--maep-custom-class', label: 'Custom class', kind: 'class', full: true },
@@ -210,6 +239,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       else if (k === 'y' && e.shiftKey) { e.preventDefault(); redoN(DEEP); }
       else if (k === 'c' && !e.shiftKey && editor.getSelected() && !String(t.ownerDocument.getSelection?.() || '')) { e.preventDefault(); doCopy(); }
       else if (k === 'v' && !e.shiftKey && editor.getModel().get('clipboard')?.length && editor.getSelected()) { e.preventDefault(); doPaste(); }
+      else if (['b', 'i', 'u'].includes(k) && !e.shiftKey && editor.getSelected()) { const fb = stylesRef.current?.querySelector('.adv-fmt-' + k); if (fb) { e.preventDefault(); fb.click(); } }
       else if (k === 'd' && !e.shiftKey && editor.getSelected()?.get('copyable')) { e.preventDefault(); editor.runCommand('tlb-clone'); flash('Duplicated'); }
     };
     document.addEventListener('keydown', onKey);

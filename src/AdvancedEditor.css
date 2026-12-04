@@ -168,3 +168,11 @@
 .acp-drop span{font-size:11px;color:#475569}
 .acp-drop.over{background:#e0efe7;border-color:#c9a14a}
 .acp-bulk{display:flex;flex-direction:column;gap:6px}
+.adv-format{display:flex;gap:6px}
+.adv-fmt{width:42px;height:34px;border:1px solid #d6dde8;background:#fff;border-radius:8px;cursor:pointer;font-size:15px;color:#1e293b;font-family:Georgia,'Times New Roman',serif}
+.adv-fmt-b{font-weight:800}.adv-fmt-i{font-style:italic}.adv-fmt-u{text-decoration:underline}
+.adv-fmt:hover{background:#f1f5f9}
+.adv-fmt.on{background:#1f4d3d;border-color:#1f4d3d;color:#fff}
+.adv .gjs-sm-property__--maep-format,.adv .gjs-sm-property__--maep-format *{opacity:1!important}
+.adv .adv-format,.adv .adv-format *{opacity:1!important}.adv .adv-fmt{color:#1e293b!important}.adv .adv-fmt.on{color:#fff!important}
+.adv .adv-fmt{font-family:inherit;font-weight:700;font-size:16px}.adv .adv-fmt-b{font-weight:900}

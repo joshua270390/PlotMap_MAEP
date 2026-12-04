@@ -170,7 +170,8 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
   const [msg, setMsg] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [multiOn, setMultiOn] = useState(false);
-  cb.current = { onTap, ax, admin, setAd, multiOn };
+  // Map point under the pointer = screen offset / zoom + where the SVG viewBox starts (compact maps start at bounds.x / bounds.y).
+  cb.current = { onTap, ax, admin, setAd, multiOn, ox: geometry?.compact ? bounds.x : 0, oy: geometry?.compact ? bounds.y : 0 };
 
   useImperativeHandle(ref, () => ({ focusOn: id => view.current.focusOn(id) }), []);
 
@@ -261,7 +262,7 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
       if (was === 1 && moved < 6 && e.type === 'pointerup') {
         hideTip();
         const r = vp.getBoundingClientRect();
-        cb.current.onTap({ id: tgt ? +tgt.dataset.id : null, dm: tgtD ? tgtD.dataset.dm : null, tk: tgtT ? tgtT.dataset.tk : null, sk: tgtS ? tgtS.dataset.sk : null, multi: e.shiftKey || e.ctrlKey || e.metaKey || cb.current.multiOn, x: (e.clientX - r.left - v.tx) / v.s, y: (e.clientY - r.top - v.ty) / v.s });
+        cb.current.onTap({ id: tgt ? +tgt.dataset.id : null, dm: tgtD ? tgtD.dataset.dm : null, tk: tgtT ? tgtT.dataset.tk : null, sk: tgtS ? tgtS.dataset.sk : null, multi: e.shiftKey || e.ctrlKey || e.metaKey || cb.current.multiOn, x: (e.clientX - r.left - v.tx) / v.s + cb.current.ox, y: (e.clientY - r.top - v.ty) / v.s + cb.current.oy });
       }
     };
     const onKey = e => { if (e.key === '/' && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) { e.preventDefault(); qRef.current.focus(); } };

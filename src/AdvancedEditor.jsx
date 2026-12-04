@@ -9,6 +9,7 @@ import lbCss from './landingBlocks.css?inline';
 import './LandingBuilder.css';
 import './AdvancedEditor.css';
 import { mountContentPanel } from './advContent.js';
+import { GALLERY_CSS, galleryHtml } from './maepGallery.js';
 import { WIDGET_CSS, PER_CSS, LIST_CSS, wireWidgets, widgetBlocks } from './maepWidgets.js';
 
 const STACK_CSS = '.maep-stack{display:flex;box-sizing:border-box;min-height:40px}.maep-stack>*{min-width:0}@media(max-width:760px){.maep-stack-m{flex-direction:column!important;align-items:stretch!important}}';
@@ -17,7 +18,7 @@ const ROW_CSS = '.maep-row{display:flex;gap:16px;box-sizing:border-box}.maep-col
 // Static HTML of a builder page, to start the advanced editor from what is already there.
 export function seedFromBuilder(page, ctx) {
   const html = page?.rows?.length ? renderToStaticMarkup(<BuilderPageView page={page} ctx={ctx} />) : '<main class="lb-page" style="background:#f6f3ec;color:#1f2a37;padding:60px 24px;text-align:center"><h1>' + (ctx.projectName || 'New page') + '</h1><p>Drag blocks from the right to build this page.</p></main>';
-  return { html, css: lbCss + '\n' + ROW_CSS + '\n' + STACK_CSS + '\n' + WIDGET_CSS };
+  return { html, css: lbCss + '\n' + ROW_CSS + '\n' + STACK_CSS + '\n' + WIDGET_CSS + '\n' + GALLERY_CSS };
 }
 
 const col = (w = 1) => `<div class="maep-col" style="flex:${w} 1 0"></div>`;
@@ -44,7 +45,7 @@ function addBlocks(editor, ctx) {
   add('list', 'List', '☰', 'Basic', '<ul class="maep-list" data-maep="list" data-gjs-name="List" style="--li-icon:\'\\2713\';--li-color:#c9a14a"><li>DTCP approved layout</li><li>Bank loan available</li><li>Clear title documents</li><li>Ready to register</li></ul>');
   add('spacer', 'Spacer', '↕', 'Basic', '<div data-maep="spacer" data-gjs-name="Spacer" style="height:40px"></div>');
   add('divider', 'Divider', '—', 'Basic', '<hr style="border:0;border-top:1px solid #d9d3c4;margin:16px 0">');
-  add('gallery', 'Gallery', '▤', 'Basic', `<div class="maep-row" data-maep="gallery" data-gjs-name="Gallery" style="padding:12px">${[1, 2, 3].map(() => '<div class="maep-col"><img src="https://placehold.co/600x400?text=Site+photo" style="width:100%;border-radius:12px"/></div>').join('')}</div>`);
+  add('gallery', 'Gallery', '▤', 'Basic', galleryHtml(['Site entrance', 'Roads', 'Plots', 'Park', 'Nearby'].map(t => ({ type: 'image', src: 'https://placehold.co/800x600?text=' + encodeURIComponent(t), caption: t })), 5));
   widgetBlocks().forEach(([id, label, media, html]) => add(id, label, media, 'Interactive', html));
   add('plotmap', 'Plot Map', '▦', 'Real Estate', `<iframe src="${ctx.layoutUrl}" title="Plot map" style="width:100%;height:560px;border:0;border-radius:16px"></iframe>`);
   add('location', 'Location', '⌖', 'Real Estate', `<iframe src="https://maps.google.com/maps?q=${encodeURIComponent(ctx.location || ctx.projectName || 'Madurai')}&z=14&output=embed" title="Location" style="width:100%;height:360px;border:0;border-radius:16px"></iframe>`);
@@ -391,6 +392,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       if (!css.includes('.maep-tab-panel')) editor.addStyle(WIDGET_CSS);
       else if (!css.includes('.maep-per-2')) editor.addStyle(PER_CSS);
       if (!css.includes('.maep-list')) editor.addStyle(LIST_CSS);
+      if (!css.includes('.maep-gal-item')) editor.addStyle(GALLERY_CSS);
       nameAll();
     });
     editor.on('component:add', nameAll); editor.on('component:remove', nameAll); editor.on('sorter:drag:end', nameAll);

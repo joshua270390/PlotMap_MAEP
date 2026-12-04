@@ -73,6 +73,11 @@ async function canManage(request, cfg) {
   return Boolean(employee.ok && employee.data?.length && employee.data[0].active !== false);
 }
 
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
+const VIDEO_MAX = 50 * 1024 * 1024;
+let bucketAllowsVideo = false;
+
 export default async function handler(request) {
   const cfg = config();
   if (!["GET", "POST", "PATCH", "DELETE"].includes(request.method))
@@ -125,17 +130,27 @@ export default async function handler(request) {
   if (request.method === "POST" && url.searchParams.get("action") === "upload") {
     const type = String(body?.type || "");
     const size = Number(body?.size || 0);
-    if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(type))
-      return json({ ok: false, error: "Upload a PNG, JPG, WEBP or GIF image." }, 422);
-    if (!(size > 0 && size <= 8 * 1024 * 1024)) return json({ ok: false, error: "Image must be under 8 MB." }, 422);
+    const isVideo = VIDEO_TYPES.includes(type);
+    if (!IMAGE_TYPES.includes(type) && !isVideo)
+      return json({ ok: false, error: "Upload a PNG, JPG, WEBP or GIF image, or an MP4 / WEBM / MOV video." }, 422);
+    if (!(size > 0 && size <= (isVideo ? VIDEO_MAX : 8 * 1024 * 1024)))
+      return json({ ok: false, error: isVideo ? "Video must be under 50 MB. Long videos: upload to YouTube and paste the link." : "Image must be under 8 MB." }, 422);
     const folder = slugPattern.test(String(body?.slug || "")) ? body.slug : "shared";
-    const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" }[type];
+    const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" }[type];
     const path = folder + "/" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + "." + ext;
     try {
       const auth = { apikey: cfg.key, Authorization: "Bearer " + cfg.key, "Content-Type": "application/json" };
       const sign = () => fetch(cfg.url + "/storage/v1/object/upload/sign/" + encodeURIComponent(cfg.mediaBucket) + "/" + path, {
         method: "POST", headers: auth, body: "{}", signal: AbortSignal.timeout(15000),
       });
+      // The bucket was first made for images only (8 MB). Before a video, allow videos up to 50 MB (once per warm function).
+      if (isVideo && !bucketAllowsVideo) {
+        const upd = await fetch(cfg.url + "/storage/v1/bucket/" + encodeURIComponent(cfg.mediaBucket), {
+          method: "PUT", headers: auth, signal: AbortSignal.timeout(15000),
+          body: JSON.stringify({ public: true, file_size_limit: VIDEO_MAX, allowed_mime_types: IMAGE_TYPES.concat(VIDEO_TYPES) }),
+        }).catch(() => null);
+        if (upd?.ok) bucketAllowsVideo = true;
+      }
       let signed = await sign();
       let data = await signed.json().catch(() => ({}));
       // First upload ever: create the public image bucket, then sign again.
@@ -143,7 +158,7 @@ export default async function handler(request) {
       if (!signed.ok) {
         const made = await fetch(cfg.url + "/storage/v1/bucket", {
           method: "POST", headers: auth, signal: AbortSignal.timeout(15000),
-          body: JSON.stringify({ id: cfg.mediaBucket, name: cfg.mediaBucket, public: true, file_size_limit: 8 * 1024 * 1024, allowed_mime_types: ["image/png", "image/jpeg", "image/webp", "image/gif"] }),
+          body: JSON.stringify({ id: cfg.mediaBucket, name: cfg.mediaBucket, public: true, file_size_limit: VIDEO_MAX, allowed_mime_types: IMAGE_TYPES.concat(VIDEO_TYPES) }),
         }).catch(() => null);
         if (made && !made.ok) { const m = await made.json().catch(() => ({})); data.bucketError = m?.message || m?.error || ("HTTP " + made.status); }
         signed = await sign();

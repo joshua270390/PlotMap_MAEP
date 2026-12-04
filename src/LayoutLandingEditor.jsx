@@ -115,7 +115,7 @@ export default function LayoutLandingEditor({ pin, employeeToken, setError, setN
     const d = await r.json().catch(() => ({}));
     if (!r.ok || !d.ok) throw new Error(d.error || 'Upload failed.');
     const put = await fetch(d.uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
-    if (!put.ok) throw new Error('Image upload failed. Please retry.');
+    if (!put.ok) throw new Error((String(file.type).startsWith('video/') ? 'Video' : 'Image') + ' upload failed. Please retry.');
     return d.publicUrl;
   }
 

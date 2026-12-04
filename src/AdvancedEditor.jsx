@@ -121,7 +121,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
         // General = size + typography + colours/backgrounds, a divider, then position; Box Model = margin/padding/border;
         // Decorations removed; Extra has custom class / id / style; Flex layout is added last.
         sectors: [
-          { id: 'general', name: 'General', open: true, properties: ['width', 'height', 'max-width', 'min-height', 'font-family', 'font-size', 'font-weight', 'letter-spacing', 'color', 'background-color', 'box-shadow', { extend: 'background', label: 'Background Image' }, 'line-height', 'text-align', 'text-shadow', { type: 'maep-sep', property: '--maep-sep-general', label: ' ', full: true }, 'display', 'float', 'position', 'top', 'right', 'left', 'bottom'] },
+          { id: 'general', name: 'General', open: true, properties: ['width', 'height', 'max-width', 'min-height', 'font-family', 'font-size', 'font-weight', 'letter-spacing', 'color', 'background-color', 'box-shadow', { extend: 'background', label: 'Background Image' }, 'line-height', 'text-align', 'text-shadow', { type: 'maep-sep', property: '--maep-sep-general', label: ' ', full: true }, 'display', { type: 'number', property: 'z-index', label: 'Z-index', default: 'auto', units: [], min: -9999, max: 9999, step: 1 }, 'float', 'position', 'top', 'right', 'left', 'bottom'] },
           { id: 'box-model', name: 'Box Model', open: false, properties: ['margin', 'padding', 'border-radius', 'border'] },
           { id: 'extra', name: 'Extra', open: false, properties: [
             { type: 'maep-attr', property: '--maep-custom-class', label: 'Custom class', kind: 'class', full: true },

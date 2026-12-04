@@ -162,3 +162,4 @@
 .acp-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .acp-grid3 .acp-field{font-size:11px}
 .acp-swatch::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--sw);margin-right:5px;vertical-align:-1px}
+.adv .gjs-sm-property__z-index,.adv .gjs-sm-property__z-index *{opacity:1!important}.adv .gjs-sm-property__z-index input{color:#1e293b!important}

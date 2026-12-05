@@ -649,3 +649,9 @@ body.dashboard-mode{display:block;overflow:auto;background:var(--dash-bg)}
 .create-prompt-file button{width:19px;height:19px;border:0;border-radius:50%;background:#edf1f5;color:#52657b;font-size:15px;line-height:1;cursor:pointer}
 @media(max-width:640px){.create-prompt-panel{padding:14px}.create-prompt-composer{align-items:flex-start;flex-direction:column}.create-prompt-file{max-width:100%}}
 .create-edit-note--replace{border-color:#f0d9a8;background:#fff8e9;color:#7a5413}.create-edit-note--replace span{color:#8a6a2f}
+
+.project-filter{display:flex;align-items:center;gap:8px;margin-right:auto}
+.project-filter span{font-size:13px;font-weight:700;color:#334155}
+.project-filter select{font:inherit;font-size:14px;font-weight:600;color:#172033;background:#fff;border:1px solid #d6dde8;border-radius:10px;padding:10px 34px 10px 12px;min-width:200px;cursor:pointer}
+.project-filter select:focus{outline:2px solid #9cc7b5;border-color:#166534}
+@media(max-width:700px){.project-filter{width:100%}.project-filter select{flex:1}}

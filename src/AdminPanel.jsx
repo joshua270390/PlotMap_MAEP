@@ -192,7 +192,7 @@ function ResetAvailabilityEditor({ ids, ax, status, setStatus, pin, token }) {
           }
           const bookings = (data.bookings || []).filter(row =>
             [row.plot_id, row.plot_number, row.unit_number, row.plot_no].some(value =>
-              String(value ?? '') === String(plot.id) || normalizePlotKey(value) === normalizedNumber
+              String(value ?? '') === String(plot.id) || normalizePlotKey(value) === inventoryKey
             )
           );
           if (bookings.some(hasCustomerDetails)) {

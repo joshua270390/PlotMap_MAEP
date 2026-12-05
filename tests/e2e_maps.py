@@ -1,0 +1,122 @@
+"""Browser checks for every plot map (run: python tests/e2e_maps.py http://localhost:4173).
+
+Guards against the Elite Avenue problems coming back:
+  1. Sold / available colours follow the inventory number, even when a plot's label equals
+     another plot's inventory number (renumbered maps).
+  2. Customer pins land on the right plot, and come back when Admin Edit is closed and reopened.
+  3. "Add dimension label" puts the label exactly where you click, on every map.
+The API is mocked, so no real data is read or changed.
+"""
+import json
+import sys
+from playwright.sync_api import sync_playwright
+
+BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:4173').rstrip('/')
+BUILT_IN = ['velavan_nagar', 'grace_city', 'saraswathi_garden', 'shanmuga_avenue', 'meenakshi_garden_phase1',
+            'meenakshi_garden_phase2', 'sivagangai_farm_land', 'poonchuthi_farm_land']
+
+# A created map numbered like Elite Avenue: inventory 1 shows "3", inventory 3 shows "1", ...
+def box(x, y):
+    return f'{x},{y} {x+200},{y} {x+200},{y+150} {x},{y+150}'
+RENUMBERED = {
+    'id': 'custom-99', 'project_id': 99, 'slug': 'test_renumbered', 'name': 'Test Renumbered', 'route': '/test_renumbered',
+    'customProjectId': 99, 'mapKey': 'custom_project_test', 'mapReady': True, 'layout': 'Test layout', 'location': 'Test',
+    'geometry': {
+        'G': {'base': ['M0,0L900,0L900,60L0,60Z'], 'dash': [], 'misc': [], 'park': [], 'trees': []},
+        'P': [[1, 100, 175, box(0, 100), 1200, False], [2, 300, 175, box(200, 100), 1200, False],
+              [3, 500, 175, box(400, 100), 1200, False], [4, 700, 175, box(600, 100), 1200, False]],
+        'DM': [], 'LB': [], 'key': 'custom_project_test', 'compact': True,
+        'bounds': {'x': 0, 'y': 0, 'width': 900, 'height': 300}, 'canvasWidth': 900, 'canvasHeight': 300,
+        'plotLabels': {'1': '3', '2': '4', '3': '1', '4': '2'}, 'roadLabels': [], 'plotAreaLabels': [], 'dimensionLabels': [],
+    },
+}
+# Database (inventory numbers): only inventory 3 (painted "1") is sold, booked by Anitha.
+PLOTS = {'1': 'Available', '2': 'Available', '3': 'Sold', '4': 'Available'}
+BOOKINGS = {'ok': True, 'plots': [{'id': 903, 'plot_number': '3'}], 'bookings': [{'plot_id': 903, 'customer_name': 'Anitha', 'status': 'Sold'}]}
+
+failures = []
+def check(ok, msg):
+    print(('PASS ' if ok else 'FAIL ') + msg)
+    if not ok:
+        failures.append(msg)
+
+def route(r):
+    u = r.request.url
+    if '/api/admin-auth' in u:
+        return r.fulfill(status=200, content_type='application/json', body='{"ok":true,"role":"admin"}')
+    if '/api/projects' in u:
+        return r.fulfill(status=200, content_type='application/json', body=json.dumps({'ok': True, 'projects': [RENUMBERED]}))
+    if 'view=bookings' in u:
+        return r.fulfill(status=200, content_type='application/json', body=json.dumps(BOOKINGS))
+    if '/api/plots' in u:
+        body = {'ok': True, 'plots': PLOTS, 'details': {}} if 'project_id=99' in u else {'ok': True, 'plots': {}, 'details': {}}
+        return r.fulfill(status=200, content_type='application/json', body=json.dumps(body))
+    if '/api/map-edits' in u and r.request.method == 'GET':
+        return r.fulfill(status=200, content_type='application/json', body='{"ok":true,"edits":null}')
+    if '/api/' in u:
+        return r.fulfill(status=200, content_type='application/json', body='{"ok":true}')
+    return r.continue_()
+
+def open_admin(pg, first=True):
+    pg.get_by_role('button', name='Admin Edit').click()
+    pg.wait_for_timeout(400)
+    if first:
+        pg.locator('input[placeholder*=PIN]').first.fill('1234')
+        pg.keyboard.press('Enter')
+    pg.wait_for_timeout(1200)
+
+def plot_fill(pg, plot_id):
+    return pg.evaluate("id => { const e = document.querySelector('#ov [data-id=\"' + id + '\"]'); return e ? getComputedStyle(e).fill : null; }", plot_id)
+
+def dimension_check(pg, name):
+    for k in range(3):
+        pg.get_by_role('button', name='Add dimension label').click()
+        pg.wait_for_timeout(300)
+        pt = pg.evaluate("""k => { const ps = [...document.querySelectorAll('#ov [data-id]')].map(e => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width }; })
+            .filter(o => o.x > 420 && o.x < 1150 && o.y > 200 && o.y < 700 && o.w > 15); return ps[Math.floor(ps.length * (k + 1) / 4)] || null; }""", k)
+        if not pt:
+            check(False, f'{name}: no plot visible to click')
+            return
+        pg.mouse.click(pt['x'], pt['y'])
+        pg.wait_for_timeout(400)
+        got = pg.evaluate("""() => { const t = [...document.querySelectorAll('#ov text[data-dm^="a"]')].pop(); if (!t) return null; const r = t.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }""")
+        dist = ((got[0] - pt['x']) ** 2 + (got[1] - pt['y']) ** 2) ** 0.5 if got else 1e9
+        check(dist < 4, f'{name}: dimension label {k + 1} placed {dist:.0f}px from the click')
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    # 1 + 2: renumbered map
+    pg = browser.new_page(viewport={'width': 1366, 'height': 800})
+    errors = []
+    pg.on('pageerror', lambda e: errors.append(str(e)))
+    pg.route('**/*', route)
+    pg.goto(BASE + '/test_renumbered/layout')
+    pg.wait_for_timeout(3000)
+    sold, free = plot_fill(pg, 3), plot_fill(pg, 1)
+    check(sold is not None and sold != free, f'renumbered map: inventory 3 (painted "1") shows sold, inventory 1 (painted "3") does not [{sold} vs {free}]')
+    open_admin(pg)
+    titles = [t.text_content() for t in pg.locator('[data-enquiry-pin] title').all()]
+    check(titles == ['Enquiry for Unit 1: Anitha'], f'renumbered map: pin on inventory 3 shown as Unit 1 {titles}')
+    pg.get_by_role('button', name='Exit').click()
+    pg.wait_for_timeout(600)
+    open_admin(pg, first=False)
+    check(pg.locator('[data-enquiry-pin]').count() == 1, 'renumbered map: pin comes back after Exit and reopening Admin Edit')
+    dimension_check(pg, 'test_renumbered')
+    check(not errors, f'renumbered map: no page errors {errors[:1]}')
+    pg.close()
+    # 3: every built-in map
+    for m in BUILT_IN:
+        pg = browser.new_page(viewport={'width': 1366, 'height': 800})
+        errors = []
+        pg.on('pageerror', lambda e: errors.append(str(e)))
+        pg.route('**/*', route)
+        pg.goto(f'{BASE}/{m}/layout')
+        pg.wait_for_timeout(3000)
+        open_admin(pg)
+        dimension_check(pg, m)
+        check(not errors, f'{m}: no page errors {errors[:1]}')
+        pg.close()
+    browser.close()
+
+print(f'\n{len(failures)} failed' if failures else '\nAll map checks passed')
+sys.exit(1 if failures else 0)

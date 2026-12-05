@@ -100,3 +100,14 @@ Admin Edit → **Dimension → Upload dimension Excel** (`.xlsx`, `.xls` or `.cs
 ## 3D view
 
 Maps whose geometry sets `show3D: true` (Grace City) get a yellow **3D** button. It opens a full-screen three.js view built from the same geometry: plots with live status colours, roads, parks, trees, street lights and moving cars; camera presets, Availability/Design colouring, Day/Golden hour/Night, Live. Tapping a plot opens the usual plot details. three.js and the Excel reader load only when used.
+
+## Plot numbers (read before changing maps, bookings or imports)
+
+Every plot has two numbers:
+
+- **Inventory number** – the plot's id in the map geometry (`P` rows) and `plots.plot_number` in Supabase. Bookings, status, customer details, Excel imports and admin pins use this.
+- **Label** – the number painted on the map (`geometry.plotLabels[id]`, or the id). On renumbered maps (Elite Avenue, Abijeet Avenue, Grace City 4A…) a label can equal *another* plot's inventory number.
+
+Always convert with `src/plotKeys.js` (`valueForPlot`, `idForInventoryNumber`, `idForLabel`, `mapPointFromScreen`) – never look data up by label first, and add the viewBox origin when turning a click into map coordinates.
+
+Checks: `npm test` (runs before every build, so a broken rule blocks the Netlify deploy) and `tests/e2e_maps.py` (browser checks on every map; runs on every pull request via `.github/workflows/map-checks.yml`).

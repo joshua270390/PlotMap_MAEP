@@ -1,0 +1,30 @@
+name: Map checks
+# Every pull request: plot-number unit tests + browser checks on all plot maps
+# (sold colours by inventory number, customer pins, dimension label placement).
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  maps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: npm ci
+      - name: Unit tests + build
+        run: npm run build
+      - name: Install browser
+        run: |
+          pip install playwright==1.*
+          python -m playwright install --with-deps chromium
+      - name: Browser checks on every map
+        run: |
+          npx vite preview --port 4173 --strictPort &
+          npx --yes wait-on@8 http://localhost:4173 --timeout 60000
+          python tests/e2e_maps.py http://localhost:4173

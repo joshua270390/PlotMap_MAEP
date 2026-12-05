@@ -1,3 +1,4 @@
+import { valueForPlot, idForInventoryNumber, mapPointFromScreen } from './plotKeys.js';
 import { downloadMap } from './mapDownload.js';
 import { forwardRef, memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { P as V_P, G as V_G, LB as V_LB } from './data.js';
@@ -90,10 +91,9 @@ const Plots = memo(({ P, status, filt, sel, ax, colors = {} }) => (
 const EnquiryPins = memo(({ P, enquiries, ax }) => {
   const pins = enquiries.map(item => {
     // Bookings carry the inventory number; on a renumbered map that differs from the label shown.
-    const byInventory = P.find(row => String(row[0]) === String(item.plotNumber));
-    const id = byInventory ? byInventory[0] : ax.findId(item.plotNumber);
+    const id = idForInventoryNumber(P, ax.geometry, item.plotNumber);
     if (id == null) return null;
-    const plot = byInventory || P.find(row => row[0] === id);
+    const plot = P.find(row => row[0] === id);
     if (!plot) return null;
     const points = plot[3].split(' ').map(pair => pair.split(',').map(Number));
     const topRight = points.reduce((best, point) => point[0] - point[1] > best[0] - best[1] ? point : best, points[0]);
@@ -141,7 +141,7 @@ const Tooltip = forwardRef(({ status, vpRef, ax, details = {} }, ref) => {
     el.current.style.transform = `translate(${x}px,${y}px)`;
   });
   const s = t ? status[t.id] || 'a' : 'a', a = t ? ax.areaOf(t.id) : 0, [c, rem] = cents(a);
-  const customer = t ? (details[String(t.id)] || details[ax.lbl(t.id)]) : null;
+  const customer = t ? valueForPlot(details, ax.geometry, t.id) : null;
   return (
     <div id="tip" role="tooltip" hidden={!t} ref={el}>
       {t && <>
@@ -262,7 +262,7 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
       if (was === 1 && moved < 6 && e.type === 'pointerup') {
         hideTip();
         const r = vp.getBoundingClientRect();
-        cb.current.onTap({ id: tgt ? +tgt.dataset.id : null, dm: tgtD ? tgtD.dataset.dm : null, tk: tgtT ? tgtT.dataset.tk : null, sk: tgtS ? tgtS.dataset.sk : null, multi: e.shiftKey || e.ctrlKey || e.metaKey || cb.current.multiOn, x: (e.clientX - r.left - v.tx) / v.s + cb.current.ox, y: (e.clientY - r.top - v.ty) / v.s + cb.current.oy });
+        cb.current.onTap({ id: tgt ? +tgt.dataset.id : null, dm: tgtD ? tgtD.dataset.dm : null, tk: tgtT ? tgtT.dataset.tk : null, sk: tgtS ? tgtS.dataset.sk : null, multi: e.shiftKey || e.ctrlKey || e.metaKey || cb.current.multiOn, ...mapPointFromScreen({ clientX: e.clientX, clientY: e.clientY, rectLeft: r.left, rectTop: r.top, tx: v.tx, ty: v.ty, s: v.s, originX: cb.current.ox, originY: cb.current.oy }) });
       }
     };
     const onKey = e => { if (e.key === '/' && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) { e.preventDefault(); qRef.current.focus(); } };

@@ -2,6 +2,7 @@ import { styleCreatedGeometry } from './createdGeometryStyle.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PlotMap from './PlotMap.jsx';
 import AdminPanel from './AdminPanel.jsx';
+import { valueForPlot } from './plotKeys.js';
 import { lazy, Suspense } from 'react';
 const View3D = lazy(() => import('./View3D.jsx'));
 import { EnquiryModal, UnitModal, PlotStatusModal } from './Modals.jsx';
@@ -205,7 +206,7 @@ function PlotMapApp({ geometry, backToProject = null }) {
         if (stop || !j.ok) return;
         const m = {};
         // Inventory number first: on a renumbered map a plot's label can equal another plot's number.
-        P.forEach(([id]) => { const plotLabel = String(geometry.plotLabels?.[id] ?? id); const v = j.plots[String(id)] || j.plots[plotLabel]; if (v) m[id] = toStatus(v); });
+        P.forEach(([id]) => { const v = valueForPlot(j.plots, geometry, id); if (v) m[id] = toStatus(v); });
         const key = JSON.stringify([m, j.details || {}]);
         if (key === plotsJson.current) return;      // nothing changed: skip re-render
         plotsJson.current = key;
@@ -350,11 +351,11 @@ function PlotMapApp({ geometry, backToProject = null }) {
           addMode={addMode} setAddMode={setAddMode} clearSel={clearSel} onAdminAuth={handleAdminAuth} onAdminExit={() => { setAdminEnquiries([]); setCv(null); }} />}
       </PlotMap>
       {closedPlot != null && <PlotStatusModal id={closedPlot.id} status={closedPlot.status} ax={ax}
-        customer={plotDetails[String(closedPlot.id)] || plotDetails[ax.lbl(closedPlot.id)] || {}}
+        customer={valueForPlot(plotDetails, geometry, closedPlot.id) || {}}
         onClose={() => setClosedPlot(null)} />}
       {unit != null && !form && (
         <UnitModal id={unit} ax={ax} status={status[unit]} setAd={setAdH} admin={adminAuthenticated && !employeeToken} onClose={closeUnit} onEnquire={() => setForm(true)}
-          reservedCustomers={plotDetails[String(unit)]?.reservedCustomers || plotDetails[ax.lbl(unit)]?.reservedCustomers || []}
+          reservedCustomers={valueForPlot(plotDetails, geometry, unit)?.reservedCustomers || []}
           onViewMap={() => { const id = unit; setUnit(null); setSel(id); mapRef.current.focusOn(id); }} />
       )}
       {form && unit != null && <EnquiryModal id={unit} ax={ax} onClose={() => setForm(false)} />}

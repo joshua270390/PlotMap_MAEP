@@ -449,6 +449,73 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     editor.on('component:add', nameAll); editor.on('component:remove', nameAll); editor.on('sorter:drag:end', nameAll);
     let unwire = () => {};
     editor.on('canvas:frame:load', () => { unwire(); unwire = wireWidgets(editor.Canvas.getDocument()?.body); });
+    // Elementor-style "Add Section" box after the last section of the page (editor only, never saved).
+    const SECTION_LAYOUTS = [['1', [1]], ['2', [1, 1]], ['3', [1, 1, 1]], ['4', [1, 1, 1, 1]], ['1 : 2', [1, 2]], ['2 : 1', [2, 1]], ['1 : 2 : 1', [1, 2, 1]], ['Empty', []]];
+    const ADD_CSS = `#maep-add-section{margin:28px auto 40px;max-width:1120px;width:calc(100% - 48px);box-sizing:border-box;border:2px dashed #94a3b8;border-radius:16px;padding:26px 16px;text-align:center;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:rgba(248,250,252,.85);color:#334155;cursor:pointer;transition:border-color .2s,background .2s}
+#maep-add-section:hover{border-color:#183a61;background:#f1f5ff}
+#maep-add-section .mas-plus{width:46px;height:46px;border-radius:50%;margin:0 auto 8px;display:flex;align-items:center;justify-content:center;font-size:28px;line-height:1;color:#fff;background:linear-gradient(165deg,#102744,#183a61 58%,#102a49);box-shadow:0 6px 16px rgba(16,39,68,.25)}
+#maep-add-section .mas-title{font-size:14px;font-weight:800;color:#102744}
+#maep-add-section .mas-hint{font-size:12px;color:#64748b;margin-top:2px}
+#maep-add-section .mas-grid{display:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-width:640px;margin:14px auto 0}
+#maep-add-section.open .mas-grid{display:grid}
+#maep-add-section.open .mas-hint{display:none}
+#maep-add-section .mas-opt{border:1px solid #cbd5e1;border-radius:10px;background:#fff;padding:8px;cursor:pointer;font:inherit;font-size:11px;font-weight:700;color:#334155}
+#maep-add-section .mas-opt:hover{border-color:#183a61;box-shadow:0 4px 12px rgba(16,39,68,.15)}
+#maep-add-section .mas-cols{display:flex;gap:3px;height:26px;margin-bottom:6px}
+#maep-add-section .mas-cols i{background:#183a61;border-radius:3px;opacity:.85}
+#maep-add-section .mas-cols.empty{border:1px dashed #94a3b8;border-radius:3px}
+#maep-add-section .mas-close{display:none;margin:12px auto 0;border:0;background:none;color:#64748b;font:inherit;font-size:12px;cursor:pointer;text-decoration:underline}
+#maep-add-section.open .mas-close{display:block}
+@media(max-width:760px){#maep-add-section .mas-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}`;
+    let addBoxObs = null;
+    const pageRoot = () => {
+      const w = editor.getWrapper(); const kids = w.components();
+      const only = kids.length === 1 ? kids.at(0) : null;
+      return only && (String(only.get('tagName')).toLowerCase() === 'main' || only.getClasses().includes('lb-page')) ? only : w;
+    };
+    const addSection = ws => {
+      const inner = ws.length ? row(ws) : '';
+      const html = `<section data-gjs-name="Section" style="padding:48px 24px"><div data-gjs-name="Container" style="max-width:1120px;margin:0 auto;min-height:80px">${inner}</div></section>`;
+      const um = editor.UndoManager; um?.start?.();
+      // New section goes after the last section; a page footer stays at the bottom.
+      const root = pageRoot(), list = root.components(), last = list.at(list.length - 1);
+      const beforeFooter = last && (String(last.get('tagName')).toLowerCase() === 'footer' || last.getClasses().some(c => /footer/i.test(c)));
+      let added; try { added = root.append(html, beforeFooter ? { at: list.length - 1 } : {}); } finally { um?.stop?.(); }
+      const sec = [].concat(added)[0]; if (!sec) return;
+      const firstCol = sec.find('.maep-col')[0] || sec.components().at(0) || sec;
+      editor.select(firstCol);
+      setTimeout(() => { setTab('contents'); sec.getEl?.()?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }, 60);
+    };
+    const mountAddBox = () => {
+      const doc = editor.Canvas.getDocument(); const body = doc?.body; if (!body) return;
+      if (!doc.getElementById('maep-add-section-css')) { const st = doc.createElement('style'); st.id = 'maep-add-section-css'; st.textContent = ADD_CSS; doc.head.appendChild(st); }
+      let box = doc.getElementById('maep-add-section');
+      if (!box) {
+        box = doc.createElement('div'); box.id = 'maep-add-section';
+        box.innerHTML = '<div class="mas-plus">+</div><div class="mas-title">Add Section</div><div class="mas-hint">Click to choose a layout</div><div class="mas-grid">'
+          + SECTION_LAYOUTS.map(([l, ws], k) => '<button type="button" class="mas-opt" data-k="' + k + '"><div class="mas-cols' + (ws.length ? '' : ' empty') + '">' + ws.map(w => '<i style="flex:' + w + '"></i>').join('') + '</div>' + (ws.length ? l + (ws.length === 1 ? ' column' : ' columns') : 'Empty section') + '</button>').join('')
+          + '</div><button type="button" class="mas-close">Cancel</button>';
+        // Keep pointer events away from the editor (it would select the page); handle the click here.
+        ['mousedown', 'mouseup', 'mouseover', 'mousemove', 'dblclick', 'pointerdown'].forEach(t => box.addEventListener(t, e => e.stopPropagation()));
+        box.addEventListener('click', e => {
+          e.stopPropagation(); e.preventDefault();
+          const opt = e.target.closest('.mas-opt');
+          if (opt) { box.classList.remove('open'); addSection(SECTION_LAYOUTS[Number(opt.dataset.k)][1]); return; }
+          if (e.target.closest('.mas-close')) { box.classList.remove('open'); return; }
+          box.classList.add('open');
+        });
+      }
+      const keepLast = () => {
+        let n = box.nextElementSibling;
+        while (n && (n.tagName === 'STYLE' || n.tagName === 'SCRIPT' || n.tagName === 'LINK')) n = n.nextElementSibling;
+        if (n || box.parentNode !== body) body.appendChild(box);
+      };
+      keepLast();
+      addBoxObs?.disconnect(); addBoxObs = new MutationObserver(keepLast); addBoxObs.observe(body, { childList: true });
+      box.style.display = editor.Commands.isActive('preview') ? 'none' : '';
+    };
+    editor.on('canvas:frame:load', () => setTimeout(mountAddBox, 50)); editor.on('load', () => setTimeout(mountAddBox, 100));
+
     let timer;
     const emit = () => { clearTimeout(timer); timer = setTimeout(() => onChange({ project: editor.getProjectData(), html: editor.getHtml(), css: editor.getCss() }), 400); };
     editor.on('update', emit);
@@ -508,12 +575,12 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     };
     const ro = new ResizeObserver(() => fitDesktop()); if (canvasRef.current) ro.observe(canvasRef.current);
     editor.on('load', () => setTimeout(fitDesktop, 50)); editor.on('change:device', () => setTimeout(fitDesktop, 60));
-    return () => { document.removeEventListener('keydown', onKey); frameDoc?.removeEventListener('keydown', onKey); clearTimeout(toastT.current); unmountContent(); tbObs?.disconnect(); clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); panelEl?.removeEventListener('input', onLive); ['pointerdown', 'mousedown', 'click'].forEach(t => panelEl?.removeEventListener(t, onSwatch, true)); nativeInput.remove(); clearTimeout(colorT); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
+    return () => { document.removeEventListener('keydown', onKey); frameDoc?.removeEventListener('keydown', onKey); clearTimeout(toastT.current); addBoxObs?.disconnect(); unmountContent(); tbObs?.disconnect(); clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); panelEl?.removeEventListener('input', onLive); ['pointerdown', 'mousedown', 'click'].forEach(t => panelEl?.removeEventListener(t, onSwatch, true)); nativeInput.remove(); clearTimeout(colorT); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
   }, []);
 
   const ed = () => edRef.current;
   const setDev = d => { setDevice(d); ed()?.setDevice({ desktop: 'Desktop', tablet: 'Tablet', mobile: 'Mobile' }[d]); };
-  const togglePreview = () => { const e = ed(); if (!e) return; if (preview) e.stopCommand('preview'); else e.runCommand('preview'); setPreview(!preview); };
+  const togglePreview = () => { const e = ed(); if (!e) return; if (preview) e.stopCommand('preview'); else e.runCommand('preview'); const box = e.Canvas.getDocument()?.getElementById('maep-add-section'); if (box) box.style.display = preview ? '' : 'none'; setPreview(!preview); };
 
   return <div className="lbe adv">
     <div className="lbe-top">

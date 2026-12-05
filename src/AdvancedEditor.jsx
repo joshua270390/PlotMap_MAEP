@@ -139,12 +139,30 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       update({ el }) { el?.__read?.(); },
       destroy({ el }) { el?.__off?.(); },
     });
+    const addBlockByClick = (block, ed) => {
+      const sel = ed.getSelected();
+      const wrapper = ed.getWrapper();
+      const holds = c => c && c.get('droppable') !== false && !['text', 'link', 'image', 'video', 'textnode', 'map', 'iframe'].includes(c.get('type'))
+        && !['a', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'span', 'img', 'button', 'input', 'select', 'textarea', 'li', 'summary', 'b', 'strong', 'small', 'hr', 'br'].includes(String(c.get('tagName') || '').toLowerCase());
+      let target = wrapper, at;
+      if (sel && sel !== wrapper) {
+        if (holds(sel)) target = sel;
+        else { target = sel.parent() || wrapper; at = target.components().indexOf(sel) + 1; }
+      }
+      const um = ed.UndoManager; um?.start?.();
+      let added;
+      try { added = target.append(block.get('content'), at == null ? {} : { at }); } finally { um?.stop?.(); }
+      const nc = [].concat(added)[0];
+      if (nc) { ed.select(nc); setTimeout(() => nc.getEl?.()?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 80); }
+    };
     const editor = grapesjs.init({
       plugins: [maepSepPlugin, maepFormatPlugin, maepAttrPlugin],
       container: canvasRef.current, height: '100%', width: 'auto', fromElement: false, storageManager: false,
       panels: { defaults: [] },
       colorPicker: { appendTo: 'parent', offset: { top: 30, left: -150 } },
-      blockManager: { appendTo: blocksRef.current },
+      // Drag & drop still works. A plain click adds the block into the selected element
+      // (a column, section, tab…), or right after it when it cannot hold other elements.
+      blockManager: { appendTo: blocksRef.current, appendOnClick: (block, ed) => addBlockByClick(block, ed) },
       layerManager: { appendTo: layersRef.current },
       styleManager: {
         appendTo: stylesRef.current,

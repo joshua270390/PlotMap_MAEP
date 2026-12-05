@@ -54,6 +54,8 @@ export default function AdvancedPageView({ advanced, projectName }) {
   }, [html, projectName]);
   return <main className="lb-advanced-page">
     <style>{cleanCss(advanced?.css)}</style>
+    {/* Already-published pages: columns stack at their natural height on mobile (no overlap). */}
+    <style>{'@media(max-width:760px){.maep-row>.maep-col{flex:0 0 auto!important;width:100%}}'}</style>
     <div ref={ref} dangerouslySetInnerHTML={{ __html: html }} />
   </main>;
 }

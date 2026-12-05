@@ -13,7 +13,9 @@ import { GALLERY_CSS, VIDEO_GRID_CSS, galleryHtml, videoGridHtml } from './maepG
 import { WIDGET_CSS, PER_CSS, LIST_CSS, TAB_VAR_CSS, wireWidgets, widgetBlocks } from './maepWidgets.js';
 
 const STACK_CSS = '.maep-stack{display:flex;box-sizing:border-box;min-height:40px}.maep-stack>*{min-width:0}@media(max-width:760px){.maep-stack-m{flex-direction:column!important;align-items:stretch!important}}';
-const ROW_CSS = '.maep-row{display:flex;gap:16px;box-sizing:border-box}.maep-col{flex:1 1 0;min-width:0;min-height:60px;padding:12px;box-sizing:border-box}@media(max-width:760px){.maep-row{flex-direction:column}.maep-col{width:100%}}';
+// Columns: no fixed min-height (only an empty column keeps 60px so blocks can be dropped in). On mobile the
+// columns stack at their natural height (flex-basis 0 + min-height made content overflow onto the next column).
+export const ROW_CSS = '.maep-row{display:flex;gap:16px;box-sizing:border-box}.maep-col{flex:1 1 0;min-width:0;padding:12px;box-sizing:border-box}.maep-col:empty{min-height:60px}@media(max-width:760px){.maep-row{flex-direction:column}.maep-col{width:100%;flex:0 0 auto!important}}';
 
 // Static HTML of a builder page, to start the advanced editor from what is already there.
 export function seedFromBuilder(page, ctx) {
@@ -437,6 +439,13 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     editor.on('load', () => {
       const css = editor.getCss() || '';
       if (!css.includes('.maep-row')) editor.addStyle(ROW_CSS);
+      else {
+        // Pages made before the column fix: drop the fixed 60px height and stack columns safely on mobile.
+        const colRule = editor.Css.getRule('.maep-col');
+        if (colRule && colRule.getStyle()['min-height'] === '60px') { const st = { ...colRule.getStyle() }; delete st['min-height']; colRule.setStyle(st); }
+        if (!editor.Css.getRule('.maep-col:empty')) editor.addStyle('.maep-col:empty{min-height:60px}');
+        if (!css.includes('flex:0 0 auto')) editor.addStyle('@media(max-width:760px){.maep-col{width:100%;flex:0 0 auto!important}}');
+      }
       if (!css.includes('.maep-stack-m')) editor.addStyle(STACK_CSS);
       if (!css.includes('.maep-tab-panel')) editor.addStyle(WIDGET_CSS);
       else if (!css.includes('.maep-per-2')) editor.addStyle(PER_CSS);

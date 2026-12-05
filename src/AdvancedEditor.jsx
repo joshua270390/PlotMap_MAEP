@@ -196,7 +196,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
         { type: 'number', property: 'flex-basis', label: 'Basis', default: 'auto', units: ['px', '%', 'rem'] },
         { type: 'number', property: 'order', label: 'Order', default: '0' },
       ],
-    });
+    }, { at: 2 }); // General, Box Model, Flex layout, then Extra last
     // Toolbar on every selected element: Select parent, Move, Align (left/center/right/justify), Copy, Delete.
     // Every icon shows a tooltip on hover; the current alignment is highlighted.
     const ALIGN_ICON = {

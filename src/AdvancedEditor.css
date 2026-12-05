@@ -176,3 +176,8 @@
 .adv .gjs-sm-property__--maep-format,.adv .gjs-sm-property__--maep-format *{opacity:1!important}
 .adv .adv-format,.adv .adv-format *{opacity:1!important}.adv .adv-fmt{color:#1e293b!important}.adv .adv-fmt.on{color:#fff!important}
 .adv .adv-fmt{font-family:inherit;font-weight:700;font-size:16px}.adv .adv-fmt-b{font-weight:900}
+/* Styling section headers (General, Box Model, Flex layout, Extra) */
+.adv .gjs-sm-sector .gjs-sm-sector-title{background:linear-gradient(165deg,#102744,#183a61 58%,#102a49);color:#fff;font-size:14px;font-weight:800;letter-spacing:.02em;text-transform:none;padding:12px 14px;border-radius:10px;box-shadow:0 4px 12px rgba(16,39,68,.18)}
+.adv .gjs-sm-sector .gjs-sm-sector-title *{color:#fff;letter-spacing:.02em}
+.adv .gjs-sm-sector .gjs-sm-sector-title svg{fill:#fff;opacity:1}
+.adv .gjs-sm-sector .gjs-sm-sector-title:hover{filter:brightness(1.12)}

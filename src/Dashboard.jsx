@@ -5,9 +5,9 @@ import { P as SARASWATHI_P } from './saraswathiGeometry.js';
 import { P as SHANMUGA_P } from './shanmugaGeometry.js';
 import { P as MEENAKSHI_PHASE1_P } from './meenakshiPhase1Geometry.js';
 import { P as MEENAKSHI_PHASE2_P } from './meenakshiPhase2Geometry.js';
-import { P as GRACE_CITY_P } from './graceCityGeometry.js';
-import { P as SIVAGANGAI_FARM_P } from './sivagangaiFarmGeometry.js';
-import { P as POONCHUTHI_FARM_P } from './poonchuthiFarmGeometry.js';
+import { P as GRACE_CITY_P, plotLabels as GRACE_CITY_LABELS } from './graceCityGeometry.js';
+import { P as SIVAGANGAI_FARM_P, plotLabels as SIVAGANGAI_FARM_LABELS } from './sivagangaiFarmGeometry.js';
+import { P as POONCHUTHI_FARM_P, plotLabels as POONCHUTHI_FARM_LABELS } from './poonchuthiFarmGeometry.js';
 import ProjectMapThumbnail from './ProjectMapThumbnail.jsx';
 import LayoutLandingEditor from './LayoutLandingEditor.jsx';
 import CreatePlotsPage from './CreatePlotsPage.jsx';
@@ -205,6 +205,18 @@ export default function Dashboard() {
 
   // Built-in projects plus Create Plots projects (added at the end), for every project dropdown.
   const customProjects = useMemo(() => projects.filter(p => p.customProjectId != null && p.project_id != null && p.slug && !PROJECT_IDS[p.slug]), [projects]);
+  const projectFilterOptions = useMemo(() => [['all', 'All projects'], ['velavan_nagar', 'Velavan Nagar'], ['saraswathi_garden', 'Saraswathi Garden'], ['shanmuga_avenue', 'Shanmuga Avenue'], ['meenakshi_garden_phase1', 'Meenakshi Phase 1'], ['meenakshi_garden_phase2', 'Meenakshi Phase 2'], ['grace_city', 'Grace City'], ['sivagangai_farm_land', 'Sivagangai Farm'], ['poonchuthi_farm_land', 'Poonchuthi Farm'], ...customProjects.map(p => [p.slug, p.name])], [customProjects]);
+  // Unit number as painted on the map. The database keeps the inventory number; renumbered maps
+  // (Grace City 4A, Elite Avenue, Abijeet …) show a different label for it.
+  const unitLabelsByProject = useMemo(() => {
+    const m = { 6: GRACE_CITY_LABELS || {}, 50: SIVAGANGAI_FARM_LABELS || {}, 51: POONCHUTHI_FARM_LABELS || {} };
+    projects.forEach(p => { if (p.project_id != null && p.geometry?.plotLabels) m[Number(p.project_id)] = p.geometry.plotLabels; });
+    return m;
+  }, [projects]);
+  const unitLabel = (projectId, inventoryNumber) => {
+    const n = String(inventoryNumber ?? '').trim();
+    return n ? String(unitLabelsByProject[Number(projectId)]?.[n] ?? n) : '';
+  };
   const projectIdOf = key => PROJECT_IDS[key] ?? customProjects.find(p => p.slug === key)?.project_id;
   const projectNameOf = key => PROJECT_NAMES[PROJECT_IDS[key]] || customProjects.find(p => p.slug === key)?.name;
   const projectOptions = useMemo(() => [
@@ -385,14 +397,14 @@ export default function Dashboard() {
   const visibleBookings = useMemo(() => bookings.filter(row => {
     const plot = plotById.get(String(row.project_id) + ':' + String(row.plot_id)) || plotById.get(String(row.plot_id));
     const unit = field(plot, 'plot_number', 'unit_number');
-    const text = [row.id, row.customer_name, row.phone, row.plot_id, unit].map(v => String(v ?? '')).join(' ').toLowerCase();
+    const text = [row.id, row.customer_name, row.phone, row.plot_id, unit, unitLabel(row.project_id, unit)].map(v => String(v ?? '')).join(' ').toLowerCase();
     const matchesSearch = text.includes(search.toLowerCase().trim());
     const matchesStatus = statusFilter === 'All' || normalizedStatus(row.status) === statusFilter;
     const matchesBookingProject = page !== 'bookings' || projectTab === 'all' || String(row.project_id) === String(projectIdOf(projectTab));
     const matchesDashboardProject = page !== 'dashboard' || dashboardProjectFilter === 'all' || String(row.project_id) === String(projectIdOf(dashboardProjectFilter));
     const matchesProject = matchesBookingProject && matchesDashboardProject;
     return matchesSearch && matchesStatus && matchesProject;
-  }), [bookings, plotById, search, statusFilter, projectTab, dashboardProjectFilter, page, customProjects]);
+  }), [bookings, plotById, search, statusFilter, projectTab, dashboardProjectFilter, page, customProjects, unitLabelsByProject]);
 
   useEffect(() => { setBookingPage(1); setSelectedBookingKeys([]); }, [search, statusFilter, projectTab, bookingPageSize]);
   const bookingPageCount = Math.max(1, Math.ceil(visibleBookings.length / bookingPageSize));
@@ -522,11 +534,13 @@ export default function Dashboard() {
               {page !== 'users' && <div className={page === 'dashboard' ? "dashboard-recent-layout" : "dashboard-recent-layout dashboard-recent-layout-single"}>
                 <div className="dashboard-recent-main">
               <div className="page-intro"><div><h2>{page === 'dashboard' ? 'Recent enquiries & bookings' : 'Bookings overview'}</h2><p>Review customer enquiries and manage unit availability.</p></div>{page !== 'dashboard' && <div className="record-count"><strong>{selectedProjectBookings.length}</strong><span>Total bookings</span></div>}</div>
-              {page === 'bookings' && <div className="booking-project-tabs" role="tablist" aria-label="Filter bookings by project">
-                {[['all', 'All'], ['velavan_nagar', 'Velavan Nagar'], ['saraswathi_garden', 'Saraswathi Garden'], ['shanmuga_avenue', 'Shanmuga Avenue'], ['meenakshi_garden_phase1', 'Meenakshi Phase 1'], ['meenakshi_garden_phase2', 'Meenakshi Phase 2'], ['grace_city', 'Grace City'], ['sivagangai_farm_land', 'Sivagangai Farm'], ['poonchuthi_farm_land', 'Poonchuthi Farm'], ...customProjects.map(p => [p.slug, p.name])].map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={projectTab === key} className={'booking-project-tab' + (projectTab === key ? ' active' : '')} onClick={() => setProjectTab(key)}>{label}</button>)}
-              </div>}
               <section className="table-card">
                 <div className="table-toolbar">
+                  {page === 'bookings' && <label className="project-filter"><span>Projects</span>
+                    <select value={projectTab} onChange={e => setProjectTab(e.target.value)} aria-label="Filter bookings by project">
+                      {projectFilterOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                    </select>
+                  </label>}
                   <label className="search-field"><span>⌕</span><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search customer, phone or unit…" /></label>
                   <div className="booking-toolbar-actions">
                     {page === 'bookings' && <button type="button" className="add-customer-btn" onClick={() => { setError(''); setEdit({ id: null, customer_name: '', phone: '', plot_id: '', status: 'Available', project_id: projectIdOf(projectTab === 'all' ? 'velavan_nagar' : projectTab) }); }}>Add Customers +</button>}
@@ -549,7 +563,7 @@ export default function Dashboard() {
                           <td><strong>{field(row, 'customer_name', 'name') || '—'}</strong></td>
                           <td>{field(row, 'phone', 'phone_number') || '—'}</td>
                           <td>{row.plot_id ?? '—'}</td>
-                          <td><span className="unit-pill">{field(plot, 'plot_number', 'unit_number') || '—'}</span></td>
+                          <td><span className="unit-pill" title={'Inventory number ' + (field(plot, 'plot_number', 'unit_number') || '—')}>{unitLabel(row.project_id, field(plot, 'plot_number', 'unit_number')) || '—'}</span></td>
                           <td>{role === 'employee' ? <span className={'status-select status-' + normalizedStatus(row.status).toLowerCase()}>{statusLabel(row.status)}</span> : <select className={'status-select status-' + normalizedStatus(row.status).toLowerCase()} value={normalizedStatus(row.status)} onChange={e => saveBooking({
                             customer_name: field(row, 'customer_name', 'name'),
                             phone: field(row, 'phone', 'phone_number'),
@@ -674,7 +688,7 @@ export default function Dashboard() {
               const plotStatus = normalizedStatus(plot.status);
               const sameProject = String(plot.project_id) === String(edit.project_id);
               return sameProject && ((edit?.id != null && String(plot.id) === String(edit.plot_id)) || !['Booked', 'Sold'].includes(plotStatus));
-            }).map(plot => <option key={plot.id} value={String(plot.id)}>{field(plot, 'plot_number', 'unit_number')} (Plot ID: {plot.id})</option>)}
+            }).map(plot => <option key={plot.id} value={String(plot.id)}>{unitLabel(edit.project_id, field(plot, 'plot_number', 'unit_number'))} (Plot ID: {plot.id})</option>)}
           </select></label>
           <label>Status<select value={edit.status} onChange={e => setEdit(s => ({ ...s, status: e.target.value }))}>{STATUSES.filter(s => edit.id != null || ['Available', 'Reserved'].includes(s.value)).map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
           {error && <p className="dash-error">{error}</p>}

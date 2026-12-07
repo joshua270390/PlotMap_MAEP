@@ -269,7 +269,10 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       const text = e.clipboardData?.getData('text/plain');
       if (text == null) return;
       e.preventDefault();
-      t.ownerDocument.execCommand('insertText', false, text);
+      const doc = t.ownerDocument, sel = doc.getSelection();
+      const inside = sel && sel.rangeCount && t.contains(sel.getRangeAt(0).startContainer) && t.contains(sel.getRangeAt(0).endContainer);
+      if (!inside) { t.focus(); const r = doc.createRange(); r.selectNodeContents(t); sel.removeAllRanges(); sel.addRange(r); }
+      doc.execCommand('insertText', false, text);
     };
     const onKey = e => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -282,6 +285,13 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       const typing = editingEl || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)));
       const k = e.key.toLowerCase();
       if (typing) {
+        // Ctrl+A inside a text being edited: select just that text (never the whole page).
+        if (editingEl && k === 'a' && !e.shiftKey) {
+          e.preventDefault(); e.stopPropagation();
+          const doc = editingEl.ownerDocument, r = doc.createRange(); r.selectNodeContents(editingEl);
+          const sel = doc.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+          return;
+        }
         // Inside a text being edited on the page: make the browser's own undo / redo work there.
         if (editingEl && (k === 'z' || k === 'y')) {
           e.preventDefault(); e.stopPropagation();
@@ -290,10 +300,13 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
         return;
       }
       if (!canvasRef.current?.closest('.lbe')?.isConnected) return;
-      const selComp = editor.getSelected();
+      const sel0 = editor.getSelected();
+      const kids = sel0?.components?.();
+      const selComp = isTextComp(sel0) ? sel0 : (kids && kids.length === 1 && isTextComp(kids.at(0)) ? kids.at(0) : sel0);
       if ((k === 'a' || (k === 'v' && lastCopy === 'text')) && !e.shiftKey && isTextComp(selComp)) {
         if (editAllText(selComp)) { if (k === 'a') e.preventDefault(); return; } // Ctrl+V: the browser now pastes into the selected text
       }
+      if (k === 'a' && !e.shiftKey && t.ownerDocument !== document) { e.preventDefault(); return; } // not a text: don't select the whole page
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoN(1); }
       else if (k === 'y' && !e.shiftKey) { e.preventDefault(); redoN(1); }
       else if (k === 'z' && e.shiftKey) { e.preventDefault(); undoN(DEEP); }

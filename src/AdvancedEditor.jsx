@@ -20,7 +20,9 @@ export const ROW_CSS = '.maep-row{display:flex;gap:16px;box-sizing:border-box}.m
 // Static HTML of a builder page, to start the advanced editor from what is already there.
 export function seedFromBuilder(page, ctx) {
   const html = page?.rows?.length ? renderToStaticMarkup(<BuilderPageView page={page} ctx={ctx} />) : '<main class="lb-page" style="background:#f6f3ec;color:#1f2a37;padding:60px 24px;text-align:center"><h1>' + (ctx.projectName || 'New page') + '</h1><p>Drag blocks from the right to build this page.</p></main>';
-  return { html, css: lbCss + '\n' + ROW_CSS + '\n' + STACK_CSS + '\n' + WIDGET_CSS + '\n' + GALLERY_CSS + '\n' + VIDEO_GRID_CSS };
+  // Advanced pages: mobile H1 size stays editable (34px default is added per title on load).
+  const css0 = lbCss.replace(/h1\.lb-title:not\(\.lb-advanced-page \*\)\{font-size:34px!important\}/g, 'h1.lb-title{font-size:34px}');
+  return { html, css: css0 + '\n' + ROW_CSS + '\n' + STACK_CSS + '\n' + WIDGET_CSS + '\n' + GALLERY_CSS + '\n' + VIDEO_GRID_CSS };
 }
 
 const col = (w = 1) => `<div class="maep-col" style="flex:${w} 1 0"></div>`;
@@ -407,14 +409,35 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     // Live preview: GrapesJS applies a typed value only on Enter/blur. Apply it while typing,
     // so every change on the right shows on the page straight away.
     let liveT;
+    // Typing a style value (e.g. font size 30) is ONE undo step: the in-between values (3px) are not
+    // recorded. Undo then goes straight back to the value before typing.
+    let typing = null; // { el, target, before }
+    const styleTarget = () => editor.StyleManager.getSelected?.() || editor.getSelected();
+    const commitTyping = () => {
+      const t = typing; if (!t) return; typing = null; clearTimeout(liveT);
+      t.el.dispatchEvent(new Event('change', { bubbles: true })); // final value
+      const um = editor.UndoManager, tgt = styleTarget();
+      const base = tgt === t.target ? t.before : {};
+      const after = { ...(tgt?.getStyle?.() || {}) };
+      if (tgt && JSON.stringify(base) !== JSON.stringify(after)) { tgt.setStyle(base); um.start(); tgt.setStyle(after); }
+      else um.start();
+    };
     const onLive = e => {
       const el = e.target;
       if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) || el.type === 'file' || el.closest('.adv-img-trait')) return;
       if (!el.closest('.adv-styles, .adv-traits')) return;
+      if (el.closest('.adv-styles') && !typing) {
+        const target = styleTarget();
+        typing = { el, target, before: { ...(target?.getStyle?.() || {}) } };
+        editor.UndoManager.stop();
+        el.addEventListener('blur', commitTyping, { once: true });
+      }
       clearTimeout(liveT);
       liveT = setTimeout(() => { el.dispatchEvent(new Event('change', { bubbles: true })); }, 120);
     };
+    const onLiveKey = e => { if (typing && e.key === 'Enter') setTimeout(commitTyping, 0); };
     panelEl?.addEventListener('input', onLive);
+    panelEl?.addEventListener('keydown', onLiveKey);
     // Image settings in the side panel: preview, Upload button and image link.
     editor.TraitManager.addType('maep-image', {
       noLabel: true,
@@ -523,6 +546,24 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
         if (!editor.Css.getRule('.maep-col:empty')) editor.addStyle('.maep-col:empty{min-height:60px}');
         if (!css.includes('flex:0 0 auto')) editor.addStyle('@media(max-width:760px){.maep-col{width:100%;flex:0 0 auto!important}}');
       }
+      // Mobile H1: the old forced "34px !important" blocked any mobile font size. Keep 34px as the
+      // default for each big title, but as a normal mobile style that can be changed.
+      editor.Css.getRules().forEach(r => {
+        const sel = r.selectorsToString?.() || '';
+        const fs = r.getStyle()['font-size'];
+        if (/h1\.lb-title/.test(sel) && /important/.test(String(fs || ''))) {
+          const st = { ...r.getStyle() }; st['font-size'] = '34px'; r.setStyle(st);
+        }
+      });
+      editor.getWrapper().find('h1').forEach(h => {
+        if (!h.getClasses().includes('lb-title')) return;
+        const id = h.getId(); const desk = editor.Css.getRule('#' + id)?.getStyle()['font-size'] || h.getStyle()['font-size'];
+        const mq = { atRuleType: 'media', atRuleParams: '(max-width: 760px)' };
+        if (desk && !editor.Css.getRule('#' + id, mq)?.getStyle()['font-size']) {
+          const r = editor.Css.setRule('#' + id, { ...(editor.Css.getRule('#' + id, mq)?.getStyle() || {}), 'font-size': '34px' }, mq);
+          r && r.set?.('maepMigrated', true);
+        }
+      });
       if (!css.includes('.maep-stack-m')) editor.addStyle(STACK_CSS);
       if (!css.includes('.maep-tab-panel')) editor.addStyle(WIDGET_CSS);
       else if (!css.includes('.maep-per-2')) editor.addStyle(PER_CSS);
@@ -669,7 +710,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     };
     const ro = new ResizeObserver(() => fitDesktop()); if (canvasRef.current) ro.observe(canvasRef.current);
     editor.on('load', () => setTimeout(fitDesktop, 50)); editor.on('change:device', () => setTimeout(fitDesktop, 60));
-    return () => { dead = true; document.removeEventListener('keydown', onKey); unhookFrame(); document.removeEventListener('copy', onCopyEvent); clearTimeout(toastT.current); addBoxObs?.disconnect(); unmountContent(); tbObs?.disconnect(); clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); panelEl?.removeEventListener('input', onLive); ['pointerdown', 'mousedown', 'click'].forEach(t => panelEl?.removeEventListener(t, onSwatch, true)); nativeInput.remove(); clearTimeout(colorT); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
+    return () => { dead = true; document.removeEventListener('keydown', onKey); unhookFrame(); document.removeEventListener('copy', onCopyEvent); clearTimeout(toastT.current); addBoxObs?.disconnect(); unmountContent(); tbObs?.disconnect(); clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); typing = null; panelEl?.removeEventListener('input', onLive); panelEl?.removeEventListener('keydown', onLiveKey); ['pointerdown', 'mousedown', 'click'].forEach(t => panelEl?.removeEventListener(t, onSwatch, true)); nativeInput.remove(); clearTimeout(colorT); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
   }, []);
 
   const ed = () => edRef.current;

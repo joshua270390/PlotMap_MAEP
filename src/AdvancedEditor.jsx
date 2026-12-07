@@ -235,9 +235,10 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       const c = editor.getSelected(); if (!c) return;
       editor.runCommand('core:copy'); setTimeout(() => { lastCopy = 'element'; }, 0);
       const txt = (c.getEl?.()?.innerText || '').trim();
+      copiedText = isTextComp(c) ? txt : ''; // Ctrl+V on another text replaces its words with this
       if (txt) navigator.clipboard?.writeText(txt).catch(() => {});
       setTb(c); editor.select(null); editor.select(c);
-      flash(txt ? 'Copied — Ctrl+V pastes the element here; the text is also copied for other apps' : 'Copied — press Ctrl+V to paste');
+      flash(copiedText ? 'Copied — select a text and press Ctrl+V to replace its words' : 'Copied — press Ctrl+V to paste');
     };
     const doPaste = () => {
       if (!editor.getSelected() || !editor.getModel().get('clipboard')?.length) { flash('Nothing copied yet'); return; }
@@ -250,15 +251,18 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     ['core:undo', 'core:redo', 'core:copy', 'core:paste'].forEach(k => { try { editor.Keymaps.remove(k); } catch { /* none */ } });
     // Text elements: Ctrl+A / Ctrl+V on a selected text start editing it with all its text selected,
     // so the paste REPLACES the sentence (it used to paste a copy of the whole element below it).
-    let lastCopy = 'element';
+    let lastCopy = 'element', copiedText = '', selectAllEl = null;
     const isTextComp = c => c && (['text', 'link'].includes(c.get('type')) || /^(h[1-6]|p|li|span|a|button|summary|label|blockquote|small|b|strong)$/i.test(String(c.get('tagName') || '')));
+    const selectAllIn = el => { const doc = el.ownerDocument, r = doc.createRange(); r.selectNodeContents(el); const sel = doc.getSelection(); sel.removeAllRanges(); sel.addRange(r); };
     const editAllText = c => {
       const el = c.getEl?.(); if (!el) return false;
       c.trigger('active'); // GrapesJS: open the text editor on this element
       if (!el.isContentEditable) { el.setAttribute('contenteditable', 'true'); }
       el.focus();
-      const doc = el.ownerDocument, r = doc.createRange(); r.selectNodeContents(el);
-      const sel = doc.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      selectAllIn(el); selectAllEl = el;
+      // GrapesJS opens its text editor a moment later and can move the cursor to the end: select again.
+      setTimeout(() => { if (selectAllEl === el) selectAllIn(el); }, 0);
+      setTimeout(() => { if (selectAllEl === el) selectAllIn(el); }, 80);
       return true;
     };
     const onCopyEvent = e => { if (!e.defaultPrevented) lastCopy = 'text'; };
@@ -271,11 +275,13 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       e.preventDefault();
       const doc = t.ownerDocument, sel = doc.getSelection();
       const inside = sel && sel.rangeCount && t.contains(sel.getRangeAt(0).startContainer) && t.contains(sel.getRangeAt(0).endContainer);
-      if (!inside) { t.focus(); const r = doc.createRange(); r.selectNodeContents(t); sel.removeAllRanges(); sel.addRange(r); }
+      if (!inside || selectAllEl === t) { t.focus(); selectAllIn(t); }
+      selectAllEl = null;
       doc.execCommand('insertText', false, text);
     };
+    const onFrameDown = () => { selectAllEl = null; };
     const onKey = e => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) { if (!/^(Control|Meta|Shift|Alt)$/.test(e.key)) selectAllEl = null; return; }
       // GrapesJS re-sends page key presses to this window as copies; handle each real key press once.
       if (!e.isTrusted || e.__maepDone) return;
       e.__maepDone = true;
@@ -288,8 +294,14 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
         // Ctrl+A inside a text being edited: select just that text (never the whole page).
         if (editingEl && k === 'a' && !e.shiftKey) {
           e.preventDefault(); e.stopPropagation();
-          const doc = editingEl.ownerDocument, r = doc.createRange(); r.selectNodeContents(editingEl);
-          const sel = doc.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+          selectAllIn(editingEl); selectAllEl = editingEl;
+          return;
+        }
+        // Ctrl+V of a copied text element while editing another text: replace with its words.
+        if (editingEl && k === 'v' && !e.shiftKey && lastCopy === 'element' && copiedText) {
+          e.preventDefault(); e.stopPropagation();
+          if (selectAllEl === editingEl) selectAllIn(editingEl);
+          editingEl.ownerDocument.execCommand('insertText', false, copiedText); selectAllEl = null;
           return;
         }
         // Inside a text being edited on the page: make the browser's own undo / redo work there.
@@ -306,6 +318,13 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       if ((k === 'a' || (k === 'v' && lastCopy === 'text')) && !e.shiftKey && isTextComp(selComp)) {
         if (editAllText(selComp)) { if (k === 'a') e.preventDefault(); return; } // Ctrl+V: the browser now pastes into the selected text
       }
+      // Ctrl+V of a copied TEXT element onto a selected text: replace its words (keeps this text's style).
+      if (k === 'v' && !e.shiftKey && lastCopy === 'element' && copiedText && isTextComp(selComp)) {
+        e.preventDefault();
+        const el = selComp.getEl?.(); const words = copiedText;
+        if (editAllText(selComp)) setTimeout(() => { if (!el.isConnected) return; selectAllIn(el); el.ownerDocument.execCommand('insertText', false, words); selectAllEl = null; flash('Text replaced'); }, 90);
+        return;
+      }
       if (k === 'a' && !e.shiftKey && t.ownerDocument !== document) { e.preventDefault(); return; } // not a text: don't select the whole page
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoN(1); }
       else if (k === 'y' && !e.shiftKey) { e.preventDefault(); redoN(1); }
@@ -319,8 +338,8 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     document.addEventListener('keydown', onKey);
     let frameDoc = null;
     document.addEventListener('copy', onCopyEvent);
-    const unhookFrame = () => { frameDoc?.removeEventListener('keydown', onKey, true); frameDoc?.removeEventListener('copy', onCopyEvent); frameDoc?.removeEventListener('paste', onPasteEvent, true); };
-    const hookFrame = () => { const d = editor.Canvas.getDocument(); if (!d || d === frameDoc) return; unhookFrame(); frameDoc = d; d.addEventListener('keydown', onKey, true); d.addEventListener('copy', onCopyEvent); d.addEventListener('paste', onPasteEvent, true); };
+    const unhookFrame = () => { frameDoc?.removeEventListener('keydown', onKey, true); frameDoc?.removeEventListener('copy', onCopyEvent); frameDoc?.removeEventListener('paste', onPasteEvent, true); frameDoc?.removeEventListener('mousedown', onFrameDown, true); };
+    const hookFrame = () => { const d = editor.Canvas.getDocument(); if (!d || d === frameDoc) return; unhookFrame(); frameDoc = d; d.addEventListener('keydown', onKey, true); d.addEventListener('copy', onCopyEvent); d.addEventListener('paste', onPasteEvent, true); d.addEventListener('mousedown', onFrameDown, true); };
     editor.on('canvas:frame:load', hookFrame); editor.on('load', () => setTimeout(hookFrame, 0));
     // Toolbar changes must not land in undo history (undo would bring back the plain toolbar).
     const setTb = c => { const um = editor.UndoManager; const go = () => c.set('toolbar', buildToolbar(c), { avoidStore: true }); um.skip ? um.skip(go) : go(); };

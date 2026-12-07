@@ -1,3 +1,4 @@
+import { ICON_GROUPS, ALL_ICONS, searchIcons } from './iconLibrary.js';
 import { galleryItemHtml, galleryHtml, ytId, videoGridHtml, videoTagHtml } from './maepGallery.js';
 
 // Right-side "Content" panel for the Advanced editor.
@@ -42,7 +43,7 @@ function kindOf(c) {
   if (t === 'div' && !kids(c).length && /height/.test(JSON.stringify(c.getStyle?.() || {}))) return 'spacer';
   return '';
 }
-const ICONS = ['✓', '✔', '•', '★', '➜', '›', '◆', '✦', '♥', '☎', '✉', '📍', '🏠', '🌳', '🚗', '💧', '⚡', '🛣️', '🏫', '🏥', '🛕', '🛒', '🔒', '💰', '📄', '🌿', '☀️', '🏡'];
+const ICONS = ALL_ICONS;
 const cssStr = v => '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
 const fromCssStr = v => String(v || '').trim().replace(/^['"]|['"]$/g, '').replace(/\\([0-9a-f]{2,6})\s?/gi, (m, hx) => String.fromCodePoint(parseInt(hx, 16)));
 const TITLES = { accordion: 'Accordion', tabs: 'Tabs', carousel: 'Carousel', slider: 'Card slider', card: 'Advance card', stack: 'Stack', enquiry: 'Enquiry form', social: 'Social icons', video: 'Video', image: 'Image', location: 'Location map', plotmap: 'Plot map', whatsapp: 'WhatsApp button', call: 'Call button', button: 'Button / link', divider: 'Divider', list: 'List', heading: 'Title', text: 'Text', spacer: 'Spacer', gallery: 'Gallery', videos: 'Video grid', price: 'Price card', feature: 'Feature card', amenities: 'Amenities' };
@@ -135,11 +136,24 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
   const section = (title, ...body) => h('div', { class: 'acp-sec' }, title ? h('div', { class: 'acp-sec-title' }, title) : null, ...body);
 
   // Pick a symbol / emoji, or type any.
+  // Pick a symbol / emoji: groups as tabs, search by word, or type / paste any.
+  let iconGroup = 0;
   const iconPicker = (cur, onPick) => {
+    const grid = h('div', { class: 'acp-icon-grid' });
+    const tabs = h('div', { class: 'acp-icon-tabs' });
+    const fill = list => {
+      grid.innerHTML = '';
+      if (!list.length) { grid.append(h('small', { class: 'acp-hint' }, 'No icon found. Try another word, or paste any emoji below.')); return; }
+      list.forEach(ic => grid.append(btn(ic, () => { onPick(ic); render(); }, 'acp-ico' + (ic === cur ? ' on' : ''))));
+    };
+    const showGroup = k => { iconGroup = k; [...tabs.children].forEach((t, n) => t.classList.toggle('on', n === k)); fill(ICON_GROUPS[k].items.map(i => i.icon)); };
+    ICON_GROUPS.forEach((g, k) => tabs.append(btn(g.name, () => { search.value = ''; showGroup(k); }, 'acp-icon-tab')));
+    const search = h('input', { type: 'search', class: 'acp-icon-search', placeholder: 'Search icons (road, temple, water, tick…)', onInput: debounce(e => { const v = e.target.value.trim(); if (v) { [...tabs.children].forEach(t => t.classList.remove('on')); fill(searchIcons(v)); } else showGroup(iconGroup); }, 150) });
     const custom = h('input', { type: 'text', placeholder: 'or type / paste any symbol or emoji', onInput: debounce(e => { const v = e.target.value.trim(); if (v) onPick(v); }, 250) });
     if (!ICONS.includes(cur)) custom.value = cur || '';
-    return h('div', { class: 'acp-icons' }, h('span', { class: 'acp-lbl' }, 'Icon'),
-      h('div', { class: 'acp-icon-grid' }, ...ICONS.map(ic => btn(ic, () => { onPick(ic); render(); }, 'acp-ico' + (ic === cur ? ' on' : '')))), custom);
+    const curGroup = ICON_GROUPS.findIndex(g => g.items.some(i => i.icon === cur));
+    showGroup(curGroup >= 0 ? curGroup : iconGroup);
+    return h('div', { class: 'acp-icons' }, h('span', { class: 'acp-lbl' }, 'Icon (' + ICONS.length + ' to choose from)'), search, tabs, grid, custom);
   };
   // List look: bullets or numbers, icon, colours, size, spacing, columns.
   const listStyle = L => {

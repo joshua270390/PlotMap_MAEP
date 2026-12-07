@@ -493,7 +493,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       const sec = [].concat(added)[0]; if (!sec) return;
       const firstCol = sec.find('.maep-col')[0] || sec.components().at(0) || sec;
       editor.select(firstCol);
-      setTimeout(() => { setTab('contents'); sec.getEl?.()?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }, 60);
+      setTimeout(() => { setTab('contents'); setSub('blocks'); sec.getEl?.()?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }, 60);
     };
     const mountAddBox = () => {
       const doc = editor.Canvas.getDocument(); const body = doc?.body; if (!body) return;
@@ -530,7 +530,11 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     editor.on('update', emit);
     editor.on('load', () => { if (start) emit(); });
     editor.on('component:selected', comp => {
-      setSelected(true); setTab('styling');
+      setSelected(true);
+      // Clicking a column (or a tab's content area) opens Contents → Blocks, ready to click a module into it.
+      const cls = comp?.getClasses?.() || [];
+      const isHolder = cls.includes('maep-col') || cls.includes('lb-col') || cls.includes('maep-tab-panel');
+      if (isHolder) { setTab('contents'); setSub('blocks'); } else setTab('styling');
       // Clicking a tab button in the editor shows that tab's content, so each tab can be edited.
       const has = (c, k) => (c?.getClasses?.() || []).includes(k);
       const tabBtn = has(comp, 'maep-tab') ? comp : has(comp?.parent?.(), 'maep-tab') ? comp.parent() : null;

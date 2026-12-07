@@ -233,7 +233,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     const flash = msg => { setToast(msg); clearTimeout(toastT.current); toastT.current = setTimeout(() => setToast(''), 1600); };
     const doCopy = () => {
       const c = editor.getSelected(); if (!c) return;
-      editor.runCommand('core:copy');
+      editor.runCommand('core:copy'); setTimeout(() => { lastCopy = 'element'; }, 0);
       const txt = (c.getEl?.()?.innerText || '').trim();
       if (txt) navigator.clipboard?.writeText(txt).catch(() => {});
       setTb(c); editor.select(null); editor.select(c);
@@ -248,24 +248,67 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     const redoN = n => { const um = editor.UndoManager; let k = 0; while (k < n && um.hasRedo()) { um.redo(); k++; } flash(k ? (n > 1 ? 'Redid ' + k + ' steps' : 'Redo') : 'Nothing to redo'); };
     actionsRef.current = { undoN, redoN, DEEP };
     ['core:undo', 'core:redo', 'core:copy', 'core:paste'].forEach(k => { try { editor.Keymaps.remove(k); } catch { /* none */ } });
+    // Text elements: Ctrl+A / Ctrl+V on a selected text start editing it with all its text selected,
+    // so the paste REPLACES the sentence (it used to paste a copy of the whole element below it).
+    let lastCopy = 'element';
+    const isTextComp = c => c && (['text', 'link'].includes(c.get('type')) || /^(h[1-6]|p|li|span|a|button|summary|label|blockquote|small|b|strong)$/i.test(String(c.get('tagName') || '')));
+    const editAllText = c => {
+      const el = c.getEl?.(); if (!el) return false;
+      c.trigger('active'); // GrapesJS: open the text editor on this element
+      if (!el.isContentEditable) { el.setAttribute('contenteditable', 'true'); }
+      el.focus();
+      const doc = el.ownerDocument, r = doc.createRange(); r.selectNodeContents(el);
+      const sel = doc.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      return true;
+    };
+    const onCopyEvent = e => { if (!e.defaultPrevented) lastCopy = 'text'; };
+    // Pasting into a text: plain text only (no colours/sizes from where it was copied), and undoable with Ctrl+Z.
+    const onPasteEvent = e => {
+      const t = editor.getEditing?.()?.getEl?.() || (e.target?.nodeType === 3 ? e.target.parentElement : e.target);
+      if (!t?.isContentEditable || t.ownerDocument === document) return;
+      const text = e.clipboardData?.getData('text/plain');
+      if (text == null) return;
+      e.preventDefault();
+      t.ownerDocument.execCommand('insertText', false, text);
+    };
     const onKey = e => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-      if (typing) return; // inside a text box: the browser's own undo / copy
-      if (!canvasRef.current?.closest('.lbe')?.isConnected) return;
+      // GrapesJS re-sends page key presses to this window as copies; handle each real key press once.
+      if (!e.isTrusted || e.__maepDone) return;
+      e.__maepDone = true;
+      const t = e.target;
+      // A text being edited on the page (GrapesJS keeps the key events on the page body, not the text).
+      const editingEl = editor.getEditing?.()?.getEl?.() || (t?.ownerDocument?.activeElement?.isContentEditable && t.ownerDocument !== document ? t.ownerDocument.activeElement : null);
+      const typing = editingEl || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)));
       const k = e.key.toLowerCase();
+      if (typing) {
+        // Inside a text being edited on the page: make the browser's own undo / redo work there.
+        if (editingEl && (k === 'z' || k === 'y')) {
+          e.preventDefault(); e.stopPropagation();
+          editingEl.ownerDocument.execCommand((k === 'y' || e.shiftKey) ? 'redo' : 'undo');
+        }
+        return;
+      }
+      if (!canvasRef.current?.closest('.lbe')?.isConnected) return;
+      const selComp = editor.getSelected();
+      if ((k === 'a' || (k === 'v' && lastCopy === 'text')) && !e.shiftKey && isTextComp(selComp)) {
+        if (editAllText(selComp)) { if (k === 'a') e.preventDefault(); return; } // Ctrl+V: the browser now pastes into the selected text
+      }
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoN(1); }
       else if (k === 'y' && !e.shiftKey) { e.preventDefault(); redoN(1); }
       else if (k === 'z' && e.shiftKey) { e.preventDefault(); undoN(DEEP); }
       else if (k === 'y' && e.shiftKey) { e.preventDefault(); redoN(DEEP); }
       else if (k === 'c' && !e.shiftKey && editor.getSelected() && !String(t.ownerDocument.getSelection?.() || '')) { e.preventDefault(); doCopy(); }
-      else if (k === 'v' && !e.shiftKey && editor.getModel().get('clipboard')?.length && editor.getSelected()) { e.preventDefault(); doPaste(); }
+      else if (k === 'v' && !e.shiftKey && lastCopy === 'element' && editor.getModel().get('clipboard')?.length && editor.getSelected()) { e.preventDefault(); doPaste(); }
       else if (['b', 'i', 'u'].includes(k) && !e.shiftKey && editor.getSelected()) { const fb = stylesRef.current?.querySelector('.adv-fmt-' + k); if (fb) { e.preventDefault(); fb.click(); } }
       else if (k === 'd' && !e.shiftKey && editor.getSelected()?.get('copyable')) { e.preventDefault(); editor.runCommand('tlb-clone'); flash('Duplicated'); }
     };
     document.addEventListener('keydown', onKey);
     let frameDoc = null;
-    editor.on('canvas:frame:load', () => { frameDoc?.removeEventListener('keydown', onKey); frameDoc = editor.Canvas.getDocument(); frameDoc?.addEventListener('keydown', onKey); });
+    document.addEventListener('copy', onCopyEvent);
+    const unhookFrame = () => { frameDoc?.removeEventListener('keydown', onKey, true); frameDoc?.removeEventListener('copy', onCopyEvent); frameDoc?.removeEventListener('paste', onPasteEvent, true); };
+    const hookFrame = () => { const d = editor.Canvas.getDocument(); if (!d || d === frameDoc) return; unhookFrame(); frameDoc = d; d.addEventListener('keydown', onKey, true); d.addEventListener('copy', onCopyEvent); d.addEventListener('paste', onPasteEvent, true); };
+    editor.on('canvas:frame:load', hookFrame); editor.on('load', () => setTimeout(hookFrame, 0));
     // Toolbar changes must not land in undo history (undo would bring back the plain toolbar).
     const setTb = c => { const um = editor.UndoManager; const go = () => c.set('toolbar', buildToolbar(c), { avoidStore: true }); um.skip ? um.skip(go) : go(); };
     const buildToolbar = c => {
@@ -594,7 +637,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     };
     const ro = new ResizeObserver(() => fitDesktop()); if (canvasRef.current) ro.observe(canvasRef.current);
     editor.on('load', () => setTimeout(fitDesktop, 50)); editor.on('change:device', () => setTimeout(fitDesktop, 60));
-    return () => { dead = true; document.removeEventListener('keydown', onKey); frameDoc?.removeEventListener('keydown', onKey); clearTimeout(toastT.current); addBoxObs?.disconnect(); unmountContent(); tbObs?.disconnect(); clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); panelEl?.removeEventListener('input', onLive); ['pointerdown', 'mousedown', 'click'].forEach(t => panelEl?.removeEventListener(t, onSwatch, true)); nativeInput.remove(); clearTimeout(colorT); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
+    return () => { dead = true; document.removeEventListener('keydown', onKey); unhookFrame(); document.removeEventListener('copy', onCopyEvent); clearTimeout(toastT.current); addBoxObs?.disconnect(); unmountContent(); tbObs?.disconnect(); clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); panelEl?.removeEventListener('input', onLive); ['pointerdown', 'mousedown', 'click'].forEach(t => panelEl?.removeEventListener(t, onSwatch, true)); nativeInput.remove(); clearTimeout(colorT); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
   }, []);
 
   const ed = () => edRef.current;

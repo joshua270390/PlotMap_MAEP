@@ -34,11 +34,11 @@
   .lb-row-inner{flex-direction:column}
   .lb-col{flex-basis:auto!important;width:100%}
   .lb-title{font-size:min(var(--lb-size,32px),34px)}
-  h1.lb-title{font-size:34px!important}
+  h1.lb-title:not(.lb-advanced-page *){font-size:34px!important}
 }
 .lb-mobile .lb-row-inner{flex-direction:column}
 .lb-mobile .lb-col{flex-basis:auto!important;width:100%}
-.lb-mobile h1.lb-title{font-size:34px!important}
+.lb-mobile h1.lb-title:not(.lb-advanced-page *){font-size:34px!important}
 body.lb-scroll{overflow:auto!important;height:auto!important;display:block!important}
 html:has(body.lb-scroll){height:auto}
 /* keep the map app's global svg rules out of builder icons */

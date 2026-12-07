@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node --test tests/plotKeys.test.mjs && vite build",
+    "build": "node --test tests/*.test.mjs && vite build",
     "preview": "vite preview",
-    "test": "node --test tests/plotKeys.test.mjs",
+    "test": "node --test tests/*.test.mjs",
     "test:maps": "python3 tests/e2e_maps.py http://localhost:4173"
   },
   "dependencies": {

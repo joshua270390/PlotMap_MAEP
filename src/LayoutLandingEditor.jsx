@@ -3,6 +3,7 @@ import LandingBuilder from './LandingBuilder.jsx';
 import { starterPage, emptyPage } from './landingBlocks.jsx';
 import { currentPageToBuilder } from './landingImport.js';
 import { LEGACY_PROJECTS } from './ProjectLandingPage.jsx';
+import LandingTemplates from './LandingTemplates.jsx';
 import './LayoutLandingEditor.css';
 
 const AdvancedEditor = lazy(() => import('./AdvancedEditor.jsx'));
@@ -23,7 +24,7 @@ export default function LayoutLandingEditor({ pin, employeeToken, setError, setN
   const [advanced, setAdvanced] = useState(null); // GrapesJS page {project, html, css}
   const [mode, setMode] = useState('builder');    // which editor is open / published
   const [advKey, setAdvKey] = useState(0);
-  const [busy, setBusy] = useState(false), [dirty, setDirty] = useState(false), [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false), [dirty, setDirty] = useState(false), [loaded, setLoaded] = useState(false), [tplOpen, setTplOpen] = useState(false);
   const authHeaders = employeeToken ? { 'x-employee-token': employeeToken } : { 'x-admin-pin': pin };
 
   useEffect(() => {
@@ -119,6 +120,19 @@ export default function LayoutLandingEditor({ pin, employeeToken, setError, setN
     return d.publicUrl;
   }
 
+  // Page to save as a template: what is open in the editor, else what is published.
+  const currentForTemplate = () => {
+    const m = page || advanced?.html ? mode : stored?.mode;
+    const b = page || stored?.builder, a = advanced?.html != null ? { html: advanced.html, css: advanced.css } : stored?.advanced ? { html: stored.advanced.html, css: stored.advanced.css } : null;
+    if (!b?.rows && !a?.html) return null;
+    return { mode: a?.html && (m === 'advanced' || !b?.rows) ? 'advanced' : 'builder', ...(b?.rows ? { builder: copy(b) } : {}), ...(a?.html ? { advanced: copy(a) } : {}) };
+  };
+  const applyTemplate = c => {
+    setPage(c.builder?.rows ? copy(c.builder) : null);
+    setAdvanced(c.advanced?.html != null ? { html: c.advanced.html, css: c.advanced.css } : null);
+    setMode(c.mode === 'advanced' && c.advanced?.html ? 'advanced' : 'builder');
+    setAdvKey(k => k + 1); setDirty(true);
+  };
   if (!loaded) return <div className="ll-loading">Loading Layout Landing…</div>;
   const published = Boolean(stored?.builder || stored?.advanced);
   const editing = mode === 'advanced' ? Boolean(advanced) : Boolean(page);
@@ -127,9 +141,12 @@ export default function LayoutLandingEditor({ pin, employeeToken, setError, setN
       <label>Project<select value={slug} onChange={e => changeProject(e.target.value)} disabled={busy}>{projects.map(p => <option key={p.slug} value={p.slug}>{p.name}</option>)}</select></label>
       <div className="ll-toolbar-right">
         <span className={'ll-state' + (published ? '' : ' muted')}>{published ? (stored?.mode === 'advanced' ? 'Advanced page live' : 'Built page live') : stored?.hero ? 'Current page live' : 'Default page live'}</span>
+        <button type="button" className="ll-tpl-btn" onClick={() => setTplOpen(true)} disabled={busy}>📑 Templates</button>
         <a href={project.path} target="_blank" rel="noreferrer">Preview public page ↗</a>
       </div>
     </div>
+    <LandingTemplates open={tplOpen} onClose={() => setTplOpen(false)} authHeaders={authHeaders} projects={projects} project={project}
+      current={currentForTemplate()} onApply={applyTemplate} setNotice={setNotice} />
     {!editing ? <div className="ll-start">
       <h3>{project.name} is showing its {stored?.hero ? 'current' : 'default'} page</h3>
       <p>Edit the current page as blocks, or build a new one. Until you publish, visitors keep seeing the current page.</p>
@@ -138,6 +155,7 @@ export default function LayoutLandingEditor({ pin, employeeToken, setError, setN
         <button type="button" className="ll-ghost" onClick={() => edit(starterPage(ctx))}>Start with ready-made page</button>
         <button type="button" className="ll-ghost" onClick={() => edit(emptyPage())}>Start blank</button>
         <button type="button" className="ll-ghost" onClick={openAdvanced}>Advanced editor</button>
+        <button type="button" className="ll-ghost" onClick={() => setTplOpen(true)}>📑 Use a template</button>
       </div>
     </div> : <>
       <div className="ll-modes" role="tablist" aria-label="Editor">

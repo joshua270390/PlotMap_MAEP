@@ -157,6 +157,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       const nc = [].concat(added)[0];
       if (nc) { ed.select(nc); setTimeout(() => nc.getEl?.()?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 80); }
     };
+    let dead = false; // set when this editor is closed, so late timers do nothing
     const editor = grapesjs.init({
       plugins: [maepSepPlugin, maepFormatPlugin, maepAttrPlugin],
       container: canvasRef.current, height: '100%', width: 'auto', fromElement: false, storageManager: false,
@@ -288,6 +289,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     // Keep the element toolbar inside the canvas (small elements at the left edge pushed it off-screen).
     let tbObs;
     const keepToolbarIn = () => {
+      if (dead) return;
       const root = canvasRef.current, cv = root?.querySelector('.gjs-cv-canvas');
       if (!root || !cv) return;
       const fix = tb => {
@@ -423,7 +425,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       return '';
     };
     let naming;
-    const nameAll = () => { clearTimeout(naming); naming = setTimeout(() => {
+    const nameAll = () => { clearTimeout(naming); naming = setTimeout(() => { if (dead) return;
       const walk = comp => {
         let colIndex = 0;
         comp.components().forEach(child => {
@@ -496,6 +498,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       setTimeout(() => { setTab('contents'); setSub('blocks'); sec.getEl?.()?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }, 60);
     };
     const mountAddBox = () => {
+      if (dead) return;
       const doc = editor.Canvas.getDocument(); const body = doc?.body; if (!body) return;
       if (!doc.getElementById('maep-add-section-css')) { const st = doc.createElement('style'); st.id = 'maep-add-section-css'; st.textContent = ADD_CSS; doc.head.appendChild(st); }
       let box = doc.getElementById('maep-add-section');
@@ -526,7 +529,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     editor.on('canvas:frame:load', () => setTimeout(mountAddBox, 50)); editor.on('load', () => setTimeout(mountAddBox, 100));
 
     let timer;
-    const emit = () => { clearTimeout(timer); timer = setTimeout(() => onChange({ project: editor.getProjectData(), html: editor.getHtml(), css: editor.getCss() }), 400); };
+    const emit = () => { clearTimeout(timer); timer = setTimeout(() => !dead && onChange({ project: editor.getProjectData(), html: editor.getHtml(), css: editor.getCss() }), 400); };
     editor.on('update', emit);
     editor.on('load', () => { if (start) emit(); });
     editor.on('component:selected', comp => {
@@ -551,6 +554,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     // On a narrow screen (or browser zoom) the desktop canvas can be under 760 px, which would
     // switch the page to its mobile layout. In Desktop view keep the desktop columns.
     const keepDesktop = () => {
+      if (dead) return;
       const doc = editor.Canvas.getDocument(); if (!doc?.head) return;
       let st = doc.getElementById('adv-desktop');
       if (!st) { st = doc.createElement('style'); st.id = 'adv-desktop'; doc.head.appendChild(st); }
@@ -566,6 +570,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     const SIZE = { desktop: 1200, tablet: 820, mobile: 390 }, NATURAL = { desktop: '', tablet: '820px', mobile: '390px' };
     let fitT;
     const fitDesktop = () => {
+      if (dead) return;
       const box = canvasRef.current; if (!box) return;
       const dev = editor.Devices.getSelected?.() || editor.Devices.get('desktop'), C = editor.Canvas;
       const id = dev?.id || 'desktop', target = SIZE[id] || 1200;
@@ -581,6 +586,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       C.setZoom(z); C.setCoords(0, 0);
       clearTimeout(fitT);
       fitT = setTimeout(() => {
+        if (dead) return;
         const cv = box.querySelector('.gjs-cv-canvas')?.getBoundingClientRect(), fr = box.querySelector('.gjs-frame')?.getBoundingClientRect();
         if (cv && fr) C.setCoords(Math.round(cv.x - fr.x + 4), Math.round(cv.y - fr.y));
         editor.refresh();
@@ -588,7 +594,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     };
     const ro = new ResizeObserver(() => fitDesktop()); if (canvasRef.current) ro.observe(canvasRef.current);
     editor.on('load', () => setTimeout(fitDesktop, 50)); editor.on('change:device', () => setTimeout(fitDesktop, 60));
-    return () => { document.removeEventListener('keydown', onKey); frameDoc?.removeEventListener('keydown', onKey); clearTimeout(toastT.current); addBoxObs?.disconnect(); unmountContent(); tbObs?.disconnect(); clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); panelEl?.removeEventListener('input', onLive); ['pointerdown', 'mousedown', 'click'].forEach(t => panelEl?.removeEventListener(t, onSwatch, true)); nativeInput.remove(); clearTimeout(colorT); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
+    return () => { dead = true; document.removeEventListener('keydown', onKey); frameDoc?.removeEventListener('keydown', onKey); clearTimeout(toastT.current); addBoxObs?.disconnect(); unmountContent(); tbObs?.disconnect(); clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); panelEl?.removeEventListener('input', onLive); ['pointerdown', 'mousedown', 'click'].forEach(t => panelEl?.removeEventListener(t, onSwatch, true)); nativeInput.remove(); clearTimeout(colorT); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
   }, []);
 
   const ed = () => edRef.current;

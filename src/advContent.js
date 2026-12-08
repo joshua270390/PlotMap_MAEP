@@ -274,8 +274,29 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
       return field(labelOf(it.mode === 'node' ? it.comp.parent() : it.comp), v, nv => writeText(it, nv), { multiline: v.length > 40 || /\n/.test(v) || ['p', 'div', 'li'].includes(tag(it.comp)) });
     }));
   };
-  const linkFields = (a, { label = 'Link (URL)' } = {}) => [
-    field(label, attr(a, 'href') || '', v => a.addAttributes({ href: v })),
+  // One link box for both: a web link (https://…, tel:, /page) or a section on this page (#gallery_section).
+  // A section is any element given a Custom ID (Styling → Extra). Typing just the ID adds the # for you.
+  const idOnPage = id => { let hit = false; const walk = c => kids(c).forEach(k => { if (hit) return; if (attr(k, 'id') === id) hit = true; else walk(k); }); walk(editor.getWrapper()); return hit; };
+  const linkInput = (label, a, { placeholder = 'https://…  or  #section-id' } = {}) => {
+    const note = h('small', { class: 'acp-linknote' });
+    const show = v => {
+      note.className = 'acp-linknote'; note.textContent = '';
+      const m = /^#(.+)$/.exec(v || '');
+      if (!m) return;
+      if (idOnPage(m[1])) { note.classList.add('ok'); note.textContent = '✓ Scrolls to the section with ID "' + m[1] + '" on this page'; }
+      else { note.classList.add('warn'); note.textContent = '⚠ No section has the ID "' + m[1] + '" yet. Select that section → Styling → Extra → Custom ID → ' + m[1]; }
+    };
+    const input = h('input', { type: 'text', placeholder, onInput: debounce(e => {
+      let v = e.target.value.trim();
+      if (v && !/[#/:.?=@]/.test(v) && idOnPage(v)) { v = '#' + v; e.target.value = v; } // typed just the ID
+      a.addAttributes({ href: v || '#' }); show(v);
+    }, 250) });
+    input.value = attr(a, 'href') || '';
+    show(input.value);
+    return h('label', { class: 'acp-field' }, h('span', {}, label), input, note);
+  };
+  const linkFields = (a, { label = 'Link' } = {}) => [
+    linkInput(label, a),
     check('Open in new tab', attr(a, 'target') === '_blank', on => (on ? a.addAttributes({ target: '_blank', rel: 'noopener' }) : a.removeAttributes(['target', 'rel']))),
     h('div', { class: 'acp-quick' }, h('span', {}, 'Quick link:'),
       btn('Plot map', () => { a.addAttributes({ href: ctx.layoutUrl || '#' }); render(); }, 'acp-chip'),
@@ -424,9 +445,6 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
     });
     const st = root.getStyle?.() || {};
     const sty = obj => root.addStyle(obj);
-    const anchors = [];
-    const collect = c => kids(c).forEach(k => { const id = attr(k, 'id'); if (id && !/^i[a-z0-9]{3,6}(-\d+)?$/i.test(id)) anchors.push([id, (k.get('name') || tag(k)) + ' (#' + id + ')']); collect(k); });
-    collect(editor.getWrapper());
 
     const rows = items.map((it, i) => {
       const a = it.a, open = menuOpen === i;
@@ -440,12 +458,11 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
         h('button', { type: 'button', class: 'acp-btn acp-mini' + (open ? ' on' : ''), title: open ? 'Close' : 'Link & move', onClick: () => { menuOpen = open ? -1 : i; render(); } }, open ? '▴' : '✎'),
         items.length > 1 ? h('button', { type: 'button', class: 'acp-btn acp-mini acp-del', title: 'Remove item', onClick: () => change(n => { const d = n[i].depth; n.splice(i, 1); for (let k = i; k < n.length && n[k].depth > d; k++) n[k].depth -= 1; return -1; }) }, '✕') : null);
       const more = open ? h('div', { class: 'acp-mmore' },
-        field('Link', it.href, v => a && a.addAttributes({ href: v || '#' }), { placeholder: 'https://…  or  #section' }),
+        a ? linkInput('Link', a) : null,
         h('div', { class: 'acp-quick' },
           btn('Plot map', () => { a?.addAttributes({ href: ctx.layoutUrl || '#' }); render(); }, 'acp-chip'),
           btn('WhatsApp', () => { a?.addAttributes({ href: 'https://wa.me/91' + (ctx.phone || '8838286576'), target: '_blank' }); render(); }, 'acp-chip'),
           btn('Call', () => { a?.addAttributes({ href: 'tel:+91' + (ctx.phone || '8838286576') }); render(); }, 'acp-chip')),
-        anchors.length ? select('Section on this page', '', [['', 'Choose…'], ...anchors], v => { if (v && a) { a.addAttributes({ href: '#' + v }); render(); } }) : null,
         check('Open in new tab', it.newTab, on => a && (on ? a.addAttributes({ target: '_blank', rel: 'noopener' }) : a.removeAttributes(['target', 'rel']))),
         h('div', { class: 'acp-mmove' },
           canUp ? h('button', { type: 'button', class: 'acp-btn acp-mini', title: 'Move up (with its sub items)', onClick: () => change(n => mUp(n)(i)) }, '↑') : null,

@@ -102,7 +102,24 @@ export const menuHtml = (items = MENU_DEFAULT_ITEMS) => '<nav class="maep-menu m
 // Tabs switch panels; carousel arrows scroll one slide. Works on any document (editor canvas or page).
 export function wireWidgets(root) {
   if (!root) return () => {};
+  const doc = root.ownerDocument, win = doc.defaultView;
+  const inEditor = Boolean(win?.frameElement?.classList?.contains('gjs-frame'));
   const onClick = e => {
+    // Links like #gallery_section: smooth scroll to that section, just below a fixed header (public page only).
+    const jump = !inEditor && e.target.closest?.('a[href^="#"]');
+    if (jump && jump.getAttribute('href').length > 1) {
+      const id = decodeURIComponent(jump.getAttribute('href').slice(1));
+      const target = doc.getElementById(id);
+      if (target) {
+        e.preventDefault();
+        const fixedTop = [...doc.querySelectorAll('body *')].filter(el => { const cs = win.getComputedStyle(el); if (cs.position !== 'fixed' && cs.position !== 'sticky') return false; const r = el.getBoundingClientRect(); return r.top <= 1 && r.height < win.innerHeight / 2 && r.width > win.innerWidth / 2; })
+          .reduce((m, el) => Math.max(m, el.getBoundingClientRect().bottom), 0);
+        win.scrollTo({ top: target.getBoundingClientRect().top + win.scrollY - fixedTop - 8, behavior: 'smooth' });
+        jump.closest('.maep-menu')?.classList.remove('maep-menu-open');
+        try { win.history.replaceState(null, '', '#' + id); } catch { /* ignore */ }
+        return;
+      }
+    }
     const tog = e.target.closest?.('.maep-menu-toggle');
     if (tog) { const nav = tog.closest('.maep-menu'); nav?.classList.toggle('maep-menu-open'); tog.setAttribute('aria-expanded', nav?.classList.contains('maep-menu-open') ? 'true' : 'false'); return; }
     // Touch screens have no hover: first tap on a menu item with a sub menu opens it, second tap follows the link.

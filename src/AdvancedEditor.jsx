@@ -68,6 +68,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
   const edRef = useRef(null);
   const [tab, setTab] = useState('contents'), [sub, setSub] = useState('blocks');
   const [device, setDevice] = useState('desktop'), [preview, setPreview] = useState(false), [selected, setSelected] = useState(false), [toast, setToast] = useState('');
+  const [linkSel, setLinkSel] = useState(false), [hoverMode, setHoverMode] = useState(false);
 
   useEffect(() => {
     const start = initial?.project ? null : (initial?.html != null ? initial : seedFromBuilder(seedPage, ctx));
@@ -686,8 +687,33 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     const emit = () => { clearTimeout(timer); timer = setTimeout(() => !dead && onChange({ project: editor.getProjectData(), html: editor.getHtml(), css: editor.getCss() }), 400); };
     editor.on('update', emit);
     editor.on('load', () => { if (start) emit(); });
+    // Hover look for buttons and links: Styling → "Hover (mouse over)" edits the :hover style of the
+    // selected element (per device). While it is on, the page shows the hover look so you can see it.
+    const isLinkish = c => { const t = String(c?.get?.('tagName') || '').toLowerCase(); return t === 'a' || t === 'button' || c?.get?.('type') === 'link'; };
+    const hoverPreview = () => {
+      const doc = editor.Canvas.getDocument(); if (!doc?.head) return;
+      let st = doc.getElementById('maep-hover-preview');
+      if (!st) { st = doc.createElement('style'); st.id = 'maep-hover-preview'; doc.head.appendChild(st); }
+      const c = editor.getSelected();
+      if (editor.Selectors.getState() !== 'hover' || !c) { st.textContent = ''; return; }
+      st.textContent = editor.Css.getRules('#' + c.getId()).filter(r => r.get('state') === 'hover').map(r => r.toCSS().replace(/:hover/g, '')).join('\n');
+    };
+    let hpT; const hoverPreviewSoon = () => { clearTimeout(hpT); hpT = setTimeout(() => !dead && hoverPreview(), 30); };
+    editor.on('component:styleUpdate style:property:update component:update undo redo change:device', hoverPreviewSoon);
+    actionsRef.current.setHover = on => {
+      const c = editor.getSelected(); if (!c) return;
+      if (on) {
+        // Smooth change between normal and hover.
+        const base = editor.Css.getRule('#' + c.getId());
+        if (!(base?.getStyle()?.transition || c.getStyle()?.transition)) editor.Css.setRule('#' + c.getId(), { ...(base?.getStyle() || {}), transition: 'all .2s ease' });
+      }
+      editor.Selectors.setState(on ? 'hover' : '');
+      setHoverMode(on); hoverPreviewSoon();
+    };
     editor.on('component:selected', comp => {
       setSelected(true);
+      if (editor.Selectors.getState()) editor.Selectors.setState('');
+      setHoverMode(false); setLinkSel(isLinkish(comp)); hoverPreviewSoon();
       // Clicking a column (or a tab's content area) opens Contents → Blocks, ready to click a module into it.
       const cls = comp?.getClasses?.() || [];
       const isHolder = cls.includes('maep-col') || cls.includes('lb-col') || cls.includes('maep-tab-panel');
@@ -704,7 +730,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
         panels.forEach((p, k) => (k === i ? p.addClass('is-active') : p.removeClass('is-active')));
       }
     });
-    editor.on('component:deselected', () => setSelected(Boolean(editor.getSelected())));
+    editor.on('component:deselected', () => { setSelected(Boolean(editor.getSelected())); if (!editor.getSelected()) { if (editor.Selectors.getState()) editor.Selectors.setState(''); setHoverMode(false); setLinkSel(false); hoverPreviewSoon(); } });
     // On a narrow screen (or browser zoom) the desktop canvas can be under 760 px, which would
     // switch the page to its mobile layout. In Desktop view keep the desktop columns.
     const keepDesktop = () => {
@@ -785,6 +811,12 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
         <div className="lbe-panel-body" style={tab === 'styling' ? undefined : { display: 'none' }}>
           {!selected && <p className="lbe-hint">Click any element on the page to style it: colours, fonts, spacing, size, borders, background and layout.</p>}
           <div ref={contentRef} className="adv-content" />
+          <div className="adv-state" style={selected && linkSel ? undefined : { display: 'none' }}>
+            <span>Style for</span>
+            <button type="button" className={hoverMode ? '' : 'on'} onClick={() => actionsRef.current.setHover?.(false)}>Normal</button>
+            <button type="button" className={hoverMode ? 'on' : ''} onClick={() => actionsRef.current.setHover?.(true)}>Hover (mouse over)</button>
+          </div>
+          {selected && linkSel && hoverMode && <p className="adv-state-hint">Now styling the <b>hover</b> look (when the mouse is on it). The page shows it while this is on. Phones have no mouse, so they show the normal look.</p>}
           <div className="adv-device-note" style={selected ? undefined : { display: 'none' }}>Styles you set now apply to <b>{{ desktop: 'Desktop (all screens)', tablet: 'Tablet (≤ 992 px)', mobile: 'Mobile (≤ 760 px)' }[device]}</b>. Switch Desktop / Tablet / Mobile above to style each one.</div>
           <div className="adv-label" style={selected ? undefined : { display: 'none' }}>Settings</div>
           <div ref={traitsRef} className="adv-traits" />

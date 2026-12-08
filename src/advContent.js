@@ -350,6 +350,27 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
         btn('Same as text colour', () => run(() => sty({ '--bi-color': '' })), 'acp-chip')) : null);
   };
 
+  // Hover look of a button / link (all screens): colours and a small lift. Full control: Styling → Hover.
+  const buttonHover = root => {
+    const id = root.getId();
+    const hov = () => editor.Css.getRule('#' + id + ':hover')?.getStyle() || {};
+    const cur = hov();
+    const set = obj => run(() => {
+      const base = editor.Css.getRule('#' + id);
+      if (!(base?.getStyle()?.transition || root.getStyle()?.transition)) editor.Css.setRule('#' + id, { ...(base?.getStyle() || {}), transition: 'all .2s ease' });
+      const next = { ...hov(), ...obj }; Object.keys(next).forEach(k => next[k] === '' && delete next[k]);
+      editor.Css.setRule('#' + id + ':hover', next);
+    });
+    const lift = /translateY/.test(cur.transform || '');
+    return section('Hover (mouse over)',
+      h('div', { class: 'acp-grid2' },
+        field('Hover background', cur['background-color'] || '#c9a14a', v => set({ 'background-color': v }), { type: 'color' }),
+        field('Hover text colour', cur.color || '#ffffff', v => set({ color: v }), { type: 'color' })),
+      check('Lift up a little on hover', lift, on => set(on ? { transform: 'translateY(-2px)', 'box-shadow': '0 8px 20px rgba(0,0,0,.18)' } : { transform: '', 'box-shadow': '' })),
+      Object.keys(cur).length ? btn('Remove hover look', () => run(() => editor.Css.setRule('#' + id + ':hover', {})), 'acp-chip') : null,
+      h('p', { class: 'acp-hint' }, 'For more (border, size, shadow…) choose Styling → "Hover (mouse over)".'));
+  };
+
   // Menu (like WordPress → Menus): items with label + link, sub items in levels, layout, colours, mobile ☰.
   const menuEditor = root => {
     const list = first(root, c => has(c, 'maep-menu-list'));
@@ -637,7 +658,7 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
     },
     button(root) {
       const isA = tag(root) === 'a';
-      return [textFields(root, { title: 'Button text' }), isA ? section('Link', ...linkFields(root)) : null, buttonIcon(root)];
+      return [textFields(root, { title: 'Button text' }), isA ? section('Link', ...linkFields(root)) : null, buttonIcon(root), buttonHover(root)];
     },
     menu(root) { return menuEditor(root); },
     whatsapp(root) {
@@ -652,11 +673,12 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
           field('WhatsApp number (10 digits)', num, v => { n = v; setHref(n, m); }, { type: 'tel' }),
           field('Ready message (optional)', msg, v => { m = v; setHref(n, m); }, { multiline: true, placeholder: 'Hi, I want plot details…' })),
         buttonIcon(root),
+        buttonHover(root),
       ];
     },
     call(root) {
       const num = digits(attr(root, 'href')).slice(-10);
-      return [textFields(root, { title: 'Button text' }), section('Phone', field('Phone number (10 digits)', num, v => root.addAttributes({ href: 'tel:+91' + digits(v).slice(-10) }), { type: 'tel' })), buttonIcon(root)];
+      return [textFields(root, { title: 'Button text' }), section('Phone', field('Phone number (10 digits)', num, v => root.addAttributes({ href: 'tel:+91' + digits(v).slice(-10) }), { type: 'tel' })), buttonIcon(root), buttonHover(root)];
     },
     location(root) {
       const src = attr(root, 'src') || '';

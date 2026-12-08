@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import grapesjs from 'grapesjs';
 import 'grapesjs/dist/css/grapes.min.css';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { BuilderPageView } from './landingBlocks.jsx';
+import { BuilderPageView, ICONS as SOCIAL_ICONS } from './landingBlocks.jsx';
 import lbCss from './landingBlocks.css?inline';
 import './LandingBuilder.css';
 import './AdvancedEditor.css';
@@ -236,7 +236,9 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     setTimeout(() => canvasRef.current?.closest('.lbe')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
     edRef.current = editor; if (import.meta.env.DEV || window.__maepTest) window.__maepEditor = editor;
     addBlocks(editor, ctx);
-    const unmountContent = mountContentPanel(editor, contentRef.current, { upload, ctx: { ...ctx, phone: '8838286576' } });
+    // Social icon (same markup as the page builder) so a removed icon can be added back.
+    const socialHtml = (k, href) => renderToStaticMarkup(<a className={'lb-soc lb-soc-' + k} href={href} target="_blank" rel="noreferrer" aria-label={k}><svg viewBox="0 0 24 24" fill="currentColor">{SOCIAL_ICONS[k]}</svg></a>);
+    const unmountContent = mountContentPanel(editor, contentRef.current, { upload, socialHtml, ctx: { ...ctx, phone: '8838286576' } });
     // Flex layout options, always visible (GrapesJS hides its Flex sector until display is flex).
     const SM = editor.StyleManager;
     const opt = (...ids) => ids.map(([id, label]) => ({ id, label }));

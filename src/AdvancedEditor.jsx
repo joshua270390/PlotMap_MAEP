@@ -10,7 +10,7 @@ import './LandingBuilder.css';
 import './AdvancedEditor.css';
 import { mountContentPanel } from './advContent.js';
 import { GALLERY_CSS, VIDEO_GRID_CSS, galleryHtml, videoGridHtml } from './maepGallery.js';
-import { WIDGET_CSS, PER_CSS, LIST_CSS, TAB_VAR_CSS, wireWidgets, widgetBlocks } from './maepWidgets.js';
+import { WIDGET_CSS, PER_CSS, LIST_CSS, TAB_VAR_CSS, BTN_ICON_CSS, MENU_CSS, menuHtml, wireWidgets, widgetBlocks } from './maepWidgets.js';
 
 const STACK_CSS = '.maep-stack{display:flex;box-sizing:border-box;min-height:40px}.maep-stack>*{min-width:0}@media(max-width:760px){.maep-stack-m{flex-direction:column!important;align-items:stretch!important}}';
 // Columns: no fixed min-height (only an empty column keeps 60px so blocks can be dropped in). On mobile the
@@ -48,6 +48,7 @@ function addBlocks(editor, ctx) {
   add('video', 'Video', '▶', 'Basic', { type: 'video', provider: 'yt', videoId: '', style: { width: '100%', height: '360px' } });
   add('button', 'Button', '⬭', 'Basic', `<a href="${ctx.layoutUrl}" style="display:inline-block;padding:14px 26px;background:#0f3b33;color:#fff;border-radius:30px;font-weight:700;text-decoration:none">View Layout</a>`);
   add('list', 'List', '☰', 'Basic', '<ul class="maep-list" data-maep="list" data-gjs-name="List" style="--li-icon:\'\\2713\';--li-color:#c9a14a"><li>DTCP approved layout</li><li>Bank loan available</li><li>Clear title documents</li><li>Ready to register</li></ul>');
+  add('menu', 'Menu', '≣', 'Basic', menuHtml());
   add('spacer', 'Spacer', '↕', 'Basic', '<div data-maep="spacer" data-gjs-name="Spacer" style="height:40px"></div>');
   add('divider', 'Divider', '—', 'Basic', '<hr style="border:0;border-top:1px solid #d9d3c4;margin:16px 0">');
   add('gallery', 'Gallery', '▤', 'Basic', galleryHtml(['Site entrance', 'Roads', 'Plots', 'Park', 'Nearby'].map(t => ({ type: 'image', src: 'https://placehold.co/800x600?text=' + encodeURIComponent(t), caption: t })), 5));
@@ -76,6 +77,41 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       emit() {}, update() {}, destroy() {},
     });
     // Format: Bold / Italic / Underline toggles for the selected element (follows Desktop / Tablet / Mobile).
+    // Texts and buttons: drag a CORNER handle to shrink / grow the text itself (font size, line height,
+    // letter spacing, and a button's padding scale together, for the device being edited).
+    // Side handles still change only the width.
+    let rzHandle = '', rzSnap = null;
+    const maepScalePlugin = ed => {
+      const RZ = { tl: 1, tr: 1, bl: 1, br: 1, tc: 0, bc: 0, cl: 1, cr: 1, keepAutoHeight: true, updateTarget: (el, rect, o) => { rzHandle = o?.selectedHandler || ''; } };
+      ['text', 'link'].forEach(t => { if (ed.Components.getType(t)) ed.Components.addType(t, { model: { defaults: { resizable: RZ } } }); });
+      const px = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+      ed.on('component:resize:start', p => {
+        const el = p.el || p.component?.getEl?.(); if (!el || !p.component?.get('resizable')) { rzSnap = null; return; }
+        const cs = el.ownerDocument.defaultView.getComputedStyle(el);
+        const model = (p.model?.getStyle?.() || {});
+        const tagN = el.tagName.toLowerCase();
+        const isBtn = (tagN === 'a' || tagN === 'button') && (px(cs.paddingLeft) + px(cs.paddingTop) > 0 || /inline-block|flex|block/.test(cs.display));
+        rzSnap = { comp: p.component, w: p.rect?.w || el.getBoundingClientRect().width, fs: px(cs.fontSize) || 16, lh: cs.lineHeight, lhModel: model['line-height'], ls: cs.letterSpacing, width: model.width, isBtn,
+          pad: [px(cs.paddingTop), px(cs.paddingRight), px(cs.paddingBottom), px(cs.paddingLeft)] };
+      });
+      ed.on('component:resize:update', p => {
+        const sn = rzSnap; if (!sn || sn.comp !== p.component || !sn.w) return;
+        // Side handles: width only, but never wider than the screen (so it still fits on mobile).
+        if (['cl', 'cr'].includes(rzHandle)) { p.updateStyle({ ...p.style, 'max-width': '100%' }); return; }
+        if (!['tl', 'tr', 'bl', 'br'].includes(rzHandle)) return;
+        const k = Math.max(0.2, Math.min(6, p.rect.w / sn.w));
+        const r1 = n => Math.round(n * 10) / 10;
+        const st = { 'font-size': Math.max(6, r1(sn.fs * k)) + 'px' };
+        const lhm = String(sn.lhModel || '');
+        if (/px$/.test(lhm)) st['line-height'] = r1(px(lhm) * k) + 'px';
+        else if (!lhm && sn.lh !== 'normal' && px(sn.lh)) st['line-height'] = String(Math.round(px(sn.lh) / sn.fs * 100) / 100);
+        if (sn.ls && sn.ls !== 'normal' && px(sn.ls)) st['letter-spacing'] = r1(px(sn.ls) * k) + 'px';
+        if (/px$/.test(String(sn.width || ''))) st.width = Math.round(px(sn.width) * k) + 'px';
+        if (sn.isBtn) ['padding-top', 'padding-right', 'padding-bottom', 'padding-left'].forEach((q, n) => { if (sn.pad[n]) st[q] = r1(sn.pad[n] * k) + 'px'; });
+        p.updateStyle(st);
+      });
+      ed.on('component:resize:end', () => { rzSnap = null; rzHandle = ''; });
+    };
     const maepFormatPlugin = ed => ed.StyleManager.addType('maep-format', {
       create() {
         const el = document.createElement('div'); el.className = 'adv-format';
@@ -161,7 +197,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     };
     let dead = false; // set when this editor is closed, so late timers do nothing
     const editor = grapesjs.init({
-      plugins: [maepSepPlugin, maepFormatPlugin, maepAttrPlugin],
+      plugins: [maepSepPlugin, maepFormatPlugin, maepAttrPlugin, maepScalePlugin],
       container: canvasRef.current, height: '100%', width: 'auto', fromElement: false, storageManager: false,
       panels: { defaults: [] },
       colorPicker: { appendTo: 'parent', offset: { top: 30, left: -150 } },
@@ -568,6 +604,8 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       if (!css.includes('.maep-tab-panel')) editor.addStyle(WIDGET_CSS);
       else if (!css.includes('.maep-per-2')) editor.addStyle(PER_CSS);
       if (!css.includes('.maep-list')) editor.addStyle(LIST_CSS);
+      if (!css.includes('.maep-bi')) editor.addStyle(BTN_ICON_CSS);
+      if (!css.includes('.maep-menu-list')) editor.addStyle(MENU_CSS);
       if (!css.includes('--tab-active-bg')) editor.addStyle(TAB_VAR_CSS);
       if (!css.includes('.maep-gal-item')) editor.addStyle(GALLERY_CSS);
       if (!css.includes('.maep-video-grid')) editor.addStyle(VIDEO_GRID_CSS);

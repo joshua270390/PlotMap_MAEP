@@ -115,7 +115,7 @@ function h(tagName, props = {}, ...children) {
 }
 const debounce = (fn, ms = 200) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
-export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
+export function mountContentPanel(editor, host, { upload, ctx = {}, socialHtml } = {}) {
   if (!host) return () => {};
   let current = null, collapsed = false;
   const um = editor.UndoManager;
@@ -472,7 +472,7 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
       return h('div', { class: 'acp-mrow' + (open ? ' open' : ''), style: it.depth ? 'margin-left:' + (it.depth * 16) + 'px' : null }, line, more);
     });
 
-    const vertical = has(root, 'maep-menu-v'), burger = has(root, 'maep-menu-burger');
+    const vertical = has(root, 'maep-menu-v'), burger = has(root, 'maep-menu-burger'), hasToggle = Boolean(first(root, c => has(c, 'maep-menu-toggle')));
     return [
       section('Menu items', h('div', { class: 'acp-mlist' }, ...rows),
         btn('+ Add item', () => change(n => { n.push({ label: 'New item', href: '#', depth: 0 }); return n.length - 1; }), 'acp-add'),
@@ -480,7 +480,10 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
       fold('layout', 'Layout',
         h('div', { class: 'acp-seg' }, btn('Single line', () => run(() => root.removeClass('maep-menu-v')), vertical ? '' : 'on'), btn('Vertical', () => run(() => root.addClass('maep-menu-v')), vertical ? 'on' : '')),
         select('Align', String(st['--mn-align'] || 'flex-start'), [['flex-start', 'Left'], ['center', 'Center'], ['flex-end', 'Right'], ['space-between', 'Spread out']], v => sty({ '--mn-align': v })),
-        check('☰ menu button on mobile', burger, on => run(() => (on ? root.addClass('maep-menu-burger') : root.removeClass(['maep-menu-burger', 'maep-menu-open']))))),
+        check('☰ menu button on mobile', burger && hasToggle, on => run(() => {
+          if (on) { root.addClass('maep-menu-burger'); if (!hasToggle) root.append('<button type="button" class="maep-menu-toggle" aria-label="Open menu" data-gjs-name="Mobile menu button">&#9776;</button>', { at: 0 }); }
+          else root.removeClass(['maep-menu-burger', 'maep-menu-open']);
+        }))),
       fold('look', 'Colours & size',
         h('div', { class: 'acp-grid2' },
           field('Text', st['--mn-color'] || '#1f2a37', v => sty({ '--mn-color': v }), { type: 'color' }),
@@ -551,14 +554,22 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
       const track = first(root, c => has(c, 'maep-track'));
       const slides = kids(track).filter(c => has(c, 'maep-slide'));
       const navs = find(root, c => has(c, 'maep-nav'));
-      const arrowsOn = navs.every(n => (n.getStyle?.().display || '') !== 'none');
+      const hasPrev = navs.some(n => has(n, 'maep-prev')), hasNext = navs.some(n => has(n, 'maep-next'));
+      const arrowsOn = hasPrev && hasNext && navs.every(n => (n.getStyle?.().display || '') !== 'none');
+      const setArrows = on => run(() => {
+        if (on) {
+          if (!hasPrev) root.append('<button class="maep-nav maep-prev" type="button" data-gjs-name="Previous arrow">‹</button>', { at: 0 });
+          if (!hasNext) root.append('<button class="maep-nav maep-next" type="button" data-gjs-name="Next arrow">›</button>');
+        }
+        find(root, c => has(c, 'maep-nav')).forEach(n => n.addStyle({ display: on ? '' : 'none' }));
+      });
       const auto = attr(root, 'data-autoplay');
       const per = ['2', '3', '4'].find(n => has(root, 'maep-per-' + n)) || (has(root, 'maep-slider') ? '3' : '1');
       return [
         section('Settings',
           check('Auto play (slides move by themselves)', auto != null, on => run(() => (on ? root.addAttributes({ 'data-autoplay': '4500' }) : root.removeAttributes('data-autoplay')))),
           auto != null ? field('Seconds per slide', String(Math.round(Number(auto) / 1000) || 4), v => { const n = Math.max(2.5, Number(v) || 4); root.addAttributes({ 'data-autoplay': String(Math.round(n * 1000)) }); }, { type: 'number' }) : null,
-          check('Show arrows', arrowsOn, on => run(() => navs.forEach(n => n.addStyle({ display: on ? '' : 'none' })))),
+          check('Show arrows', arrowsOn, setArrows),
           select('Slides visible at once (computer)', per, [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], v => run(() => {
             root.removeClass(['maep-per-1', 'maep-per-2', 'maep-per-3', 'maep-per-4']);
             if (v === '1') root.removeClass('maep-slider'); else root.addClass(['maep-slider', 'maep-per-' + v]);
@@ -663,12 +674,29 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
     },
     price(root) { return [textFields(root, { title: 'Price card texts' })]; },
     feature(root) {
-      const mk = kids(root).find(c => tag(c) === 'b' || attr(c, 'data-marker') != null || c.get('name') === 'Number');
-      if (!mk) return [textFields(root, { title: 'Feature card texts' })];
-      const mode = attr(mk, 'data-marker') || 'number';
-      const st = mk.getStyle?.() || {};
+      const isMk = c => tag(c) === 'b' || attr(c, 'data-marker') != null || c.get('name') === 'Number';
+      let mk = kids(root).find(isMk);
+      const hidden = mk && (mk.getStyle?.().display === 'none' || attr(mk, 'data-marker') === 'none');
+      const mode = !mk ? 'none' : hidden ? 'none' : (attr(mk, 'data-marker') || 'number');
+      const st = mk?.getStyle?.() || {};
+      // Marker deleted: make a new one at the top, copying the look of another feature card's marker.
+      const createMarker = () => {
+        const donor = editor.getWrapper().find('[data-maep="feature"], .lb-feature').filter(c => c !== root).map(c => kids(c).find(isMk)).find(Boolean);
+        const [n] = donor ? root.append(donor.clone(), { at: 0 }) : root.append('<b data-gjs-name="Number" data-marker="number" style="display:block;font-size:26px;font-weight:800;color:#c9a14a;margin-bottom:10px">01</b>', { at: 0 });
+        n.addStyle({ display: '' }); n.removeAttributes(['data-number']);
+        return n;
+      };
+      // Number for this card from its place among the feature cards around it (01, 02, 03 …).
+      const autoNum = () => {
+        const sel = '[data-maep="feature"], .lb-feature';
+        let anc = root.parent(); while (anc && anc.find(sel).length < 2) anc = anc.parent();
+        const list = anc ? anc.find(sel) : [root];
+        return String(Math.max(1, list.indexOf(root) + 1)).padStart(2, '0');
+      };
       const setMode = m => run(() => {
-        if (m === 'number') { mk.removeClass('maep-feat-ico'); mk.addAttributes({ 'data-marker': 'number' }); mk.components(esc(attr(mk, 'data-number') || '01')); mk.addStyle({ display: '' }); }
+        if (m !== 'none' && !mk) mk = createMarker();
+        if (!mk) return;
+        if (m === 'number') { mk.removeClass('maep-feat-ico'); mk.addAttributes({ 'data-marker': 'number' }); mk.components(esc(attr(mk, 'data-number') || autoNum())); mk.addStyle({ display: '' }); }
         else if (m === 'none') { mk.addAttributes({ 'data-marker': 'none' }); mk.addStyle({ display: 'none' }); }
         else {
           if (mode === 'number') mk.addAttributes({ 'data-number': (mk.getEl?.()?.textContent || '01').trim() });
@@ -681,7 +709,8 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
       return [
         section('Top marker',
           h('div', { class: 'acp-seg' }, ...[['number', 'Number'], ['icon', 'Icon'], ['image', 'Image icon'], ['none', 'None']].map(([v, l]) => btn(l, () => setMode(v), mode === v ? 'on' : ''))),
-          mode === 'number' ? field('Number / text', readText(mkText), v => { writeText(mkText, v); mk.addAttributes({ 'data-number': v }); }) : null,
+          !mk ? h('p', { class: 'acp-hint' }, 'This card has no top marker. Choose Number, Icon or Image icon to add it back.') : null,
+          mk && mode === 'number' ? field('Number / text', readText(mkText), v => { writeText(mkText, v); mk.addAttributes({ 'data-number': v }); }) : null,
           mode === 'icon' ? iconPicker(attr(mk, 'data-icon') || (mk.getEl?.()?.textContent || '★').trim(), ic => { mk.addAttributes({ 'data-icon': ic }); mk.components(esc(ic)); }) : null,
           mode === 'image' ? imageField('Icon image', () => attr(mk, 'data-img') || '', v => { mk.addAttributes({ 'data-img': v }); mk.components('<img src="' + esc(v) + '" alt="">'); }) : null,
           ['icon', 'image'].includes(mode) ? h('div', { class: 'acp-grid2' },
@@ -689,7 +718,7 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
             field('Circle colour', st['--fi-bg'] || '#f3ead2', v => mk.addStyle({ '--fi-bg': v }), { type: 'color' }),
             field('Icon size (px)', parseInt(st['--fi-size']) || 28, v => mk.addStyle({ '--fi-size': (Number(v) || 28) + 'px' }), { type: 'number' }),
             select('Shape', st['--fi-radius'] === '12px' ? 'rounded' : st['--fi-radius'] === '0' ? 'none' : 'circle', [['circle', 'Circle'], ['rounded', 'Rounded square'], ['none', 'No background']], v => mk.addStyle(v === 'none' ? { '--fi-radius': '0', '--fi-bg': 'transparent' } : { '--fi-radius': v === 'rounded' ? '12px' : '50%', '--fi-bg': st['--fi-bg'] && st['--fi-bg'] !== 'transparent' ? st['--fi-bg'] : '#f3ead2' }))) : null),
-        textFields(root, { title: 'Feature card texts', skip: [mk] }),
+        textFields(root, { title: 'Feature card texts', skip: mk ? [mk] : [] }),
       ];
     },
     heading(root) {
@@ -802,7 +831,24 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
     spacer(root) { return [section('Spacer', sizeField('Height', root, 'height'))]; },
     social(root) {
       const links = find(root, c => tag(c) === 'a');
-      return [section('Social links', ...links.map((a, i) => field((attr(a, 'aria-label') || attr(a, 'title') || 'Link ' + (i + 1)), attr(a, 'href') || '', v => a.addAttributes({ href: v }))))];
+      const P = [['facebook', 'Facebook link'], ['instagram', 'Instagram link'], ['youtube', 'YouTube link'], ['whatsapp', 'WhatsApp number'], ['phone', 'Phone number']];
+      const linkOf = k => links.find(a => has(a, 'lb-soc-' + k) || attr(a, 'aria-label') === k);
+      const hrefFor = (k, v) => { v = String(v || '').trim(); if (!v) return ''; if (k === 'whatsapp') return digits(v) ? 'https://wa.me/91' + digits(v).slice(-10) : ''; if (k === 'phone') return digits(v) ? 'tel:+91' + digits(v).slice(-10) : ''; return /^https?:\/\//i.test(v) ? v : 'https://' + v; };
+      const showVal = (k, a) => { const h0 = attr(a, 'href') || ''; return ['whatsapp', 'phone'].includes(k) ? digits(h0).slice(-10) : h0; };
+      const others = links.filter(a => !P.some(([k]) => a === linkOf(k)));
+      return [section('Social icons',
+        ...P.map(([k, label]) => {
+          const a = linkOf(k);
+          return field(label + (a ? '' : ' (not shown)'), a ? showVal(k, a) : '', v => {
+            const href = hrefFor(k, v);
+            const cur = linkOf(k);
+            if (!href) { if (cur) run(() => cur.remove()); return; }
+            if (cur) cur.addAttributes({ href });
+            else if (socialHtml) run(() => { const order = P.map(([x]) => x); const before = order.slice(0, order.indexOf(k)).map(linkOf).filter(Boolean); const at = before.length ? root.components().indexOf(before[before.length - 1]) + 1 : 0; root.append(socialHtml(k, href), { at }); });
+          }, { type: ['whatsapp', 'phone'].includes(k) ? 'tel' : 'text', placeholder: ['whatsapp', 'phone'].includes(k) ? '10 digit number' : 'https://…' });
+        }),
+        ...others.map((a, i) => field(attr(a, 'aria-label') || 'Link ' + (i + 1), attr(a, 'href') || '', v => a.addAttributes({ href: v }))),
+        h('p', { class: 'acp-hint' }, 'Type a link to show that icon. Clear the box to hide it.'))];
     },
     image() { return [h('p', { class: 'acp-hint' }, 'Use Upload image below to change this picture.')]; },
     stack(root) { return [textFields(root)]; },

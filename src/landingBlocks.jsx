@@ -113,7 +113,7 @@ function EnquiryForm({ props, ctx, editing }) {
   </form>;
 }
 
-const ICONS = {
+export const ICONS = {
   facebook: <path d="M14 8h3V4h-3a4 4 0 0 0-4 4v2H8v4h2v8h4v-8h3l1-4h-4V8z" />,
   instagram: <><rect x="4" y="4" width="16" height="16" rx="5" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="3.6" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="17" cy="7" r="1.2" /></>,
   youtube: <path d="M21 8.5a3 3 0 0 0-2-2C17 6 12 6 12 6s-5 0-7 .5a3 3 0 0 0-2 2A30 30 0 0 0 2.6 12 30 30 0 0 0 3 15.5a3 3 0 0 0 2 2c2 .5 7 .5 7 .5s5 0 7-.5a3 3 0 0 0 2-2 30 30 0 0 0 .4-3.5 30 30 0 0 0-.4-3.5zM10 15V9l5 3-5 3z" />,

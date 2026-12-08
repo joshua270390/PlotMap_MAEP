@@ -376,7 +376,7 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
   let menuOpen = -1, menuOpenRoot = null;
   const menuFold = { layout: false, look: false };
   const fold = (key, title, ...body) => {
-    const d = h('details', { class: 'acp-sec acp-fold', open: menuFold[key] || null }, h('summary', { class: 'acp-sec-title' }, title), ...body);
+    const d = h('details', { class: 'acp-sec acp-fold', open: menuFold[key] || null }, h('summary', { class: 'acp-sec-title' }, title), h('div', { class: 'acp-fold-body' }, ...body));
     d.addEventListener('toggle', () => { menuFold[key] = d.open; });
     return d;
   };

@@ -56,7 +56,7 @@ export const MENU_CSS = [
   '.maep-menu-list{display:flex;flex-wrap:wrap;align-items:center;column-gap:var(--mn-gap,22px);row-gap:8px;justify-content:var(--mn-align,flex-start);background-color:var(--mn-bg,transparent)}',
   '.maep-menu-v .maep-menu-list{flex-direction:column;align-items:stretch;row-gap:2px}',
   '.maep-mi{position:relative}',
-  '.maep-mi>a{display:block;color:var(--mn-color,#1f2a37);text-decoration:none;font-weight:var(--mn-weight,600);padding-top:8px;padding-bottom:8px;padding-left:4px;padding-right:4px;white-space:nowrap}',
+  '.maep-mi>a{display:block;color:var(--mn-color,#1f2a37);text-decoration:none;font-weight:var(--mn-weight,600);padding-top:8px;padding-bottom:8px;padding-left:10px;padding-right:10px;white-space:nowrap}',
   '.maep-mi>a:hover,.maep-mi.is-current>a{color:var(--mn-hover,#c9a14a)}',
   '.maep-has-sub>a::after{content:"\\25BE";margin-left:6px;font-size:.8em}',
   '.maep-sub .maep-has-sub>a::after{content:"\\25B8";float:right}',

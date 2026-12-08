@@ -371,7 +371,29 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
       h('p', { class: 'acp-hint' }, 'For more (border, size, shadow…) choose Styling → "Hover (mouse over)".'));
   };
 
-  // Menu (like WordPress → Menus): items with label + link, sub items in levels, layout, colours, mobile ☰.
+  // Menu (like WordPress → Menus), kept short: one line per item (label + ✎ + ✕).
+  // ✎ opens that item's link and move / sub-item buttons. Layout and Look are folded.
+  let menuOpen = -1, menuOpenRoot = null;
+  const menuFold = { layout: false, look: false };
+  const fold = (key, title, ...body) => {
+    const d = h('details', { class: 'acp-sec acp-fold', open: menuFold[key] || null }, h('summary', { class: 'acp-sec-title' }, title), ...body);
+    d.addEventListener('toggle', () => { menuFold[key] = d.open; });
+    return d;
+  };
+  // Flat list helpers: an item moves together with its sub items (like WordPress).
+  const mEnd = (n, i) => { let k = i + 1; while (k < n.length && n[k].depth > n[i].depth) k++; return k; };
+  const mPrev = (n, i) => { for (let k = i - 1; k >= 0; k--) { if (n[k].depth < n[i].depth) return -1; if (n[k].depth === n[i].depth) return k; } return -1; };
+  const mNext = (n, i) => { const e = mEnd(n, i); return e < n.length && n[e].depth === n[i].depth ? e : -1; };
+  const mMaxDepth = (n, i) => Math.max(...n.slice(i, mEnd(n, i)).map(x => x.depth));
+  const mUp = n => i => { const p = mPrev(n, i); if (p < 0) return i; const blk = n.splice(i, mEnd(n, i) - i); n.splice(p, 0, ...blk); return p; };
+  const mDown = n => i => { const q = mNext(n, i); if (q < 0) return i; const len = mEnd(n, i) - i, qEnd = mEnd(n, q); const blk = n.splice(i, len); n.splice(qEnd - len, 0, ...blk); return qEnd - len; };
+  const mIn = n => i => { n.slice(i, mEnd(n, i)).forEach(x => { x.depth += 1; }); return i; };
+  const mOut = n => i => {
+    const d = n[i].depth; if (!d) return i;
+    let p = i - 1; while (p >= 0 && n[p].depth !== d - 1) p--;
+    const blk = n.splice(i, mEnd(n, i) - i).map(x => ({ ...x, depth: x.depth - 1 }));
+    const at = mEnd(n, p); n.splice(at, 0, ...blk); return at;
+  };
   const menuEditor = root => {
     const list = first(root, c => has(c, 'maep-menu-list'));
     const items = [];
@@ -379,69 +401,80 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
       if (!has(li, 'maep-mi')) return;
       const a = kids(li).find(k => tag(k) === 'a');
       const el = a?.getEl?.();
-      items.push({ a, label: (el ? el.textContent : '').trim() || 'Menu item', href: attr(a, 'href') || '#', newTab: attr(a, 'target') === '_blank', depth });
+      items.push({ li, a, label: (el ? el.textContent : '').trim() || 'Menu item', href: attr(a, 'href') || '#', newTab: attr(a, 'target') === '_blank', depth });
       const sub = kids(li).find(k => has(k, 'maep-sub'));
       if (sub) walk(sub, depth + 1);
     });
     if (list) walk(list, 0);
+    if (menuOpenRoot !== root) { menuOpenRoot = root; menuOpen = -1; }
+    // Clicking a menu item on the page opens it here.
+    const sel = editor.getSelected();
+    const hit = items.findIndex(it => sel && (sel === it.a || sel === it.li));
+    if (hit >= 0) menuOpen = hit;
     const write = next => {
       const at = list ? root.components().indexOf(list) : root.components().length;
       list?.remove();
       root.append(menuItemsHtml(next), { at });
     };
-    const change = fn => run(() => { const next = items.map(({ a, ...x }) => ({ ...x })); fn(next); write(next); });
+    const change = (fn, open) => run(() => {
+      const next = items.map(({ a, li, ...x }) => ({ ...x })); const o = fn(next); menuOpen = open ?? (typeof o === 'number' ? o : menuOpen);
+      const cur = editor.getSelected(); const inList = cur && list && [cur, ...(cur.parents?.() || [])].includes(list);
+      write(next);
+      if (inList) editor.select(root); // the old item is gone: keep editing the menu
+    });
     const st = root.getStyle?.() || {};
     const sty = obj => root.addStyle(obj);
-    // Sections on this page that have a Custom ID (Styling → Extra), to link with #id.
     const anchors = [];
     const collect = c => kids(c).forEach(k => { const id = attr(k, 'id'); if (id && !/^i[a-z0-9]{3,6}(-\d+)?$/i.test(id)) anchors.push([id, (k.get('name') || tag(k)) + ' (#' + id + ')']); collect(k); });
     collect(editor.getWrapper());
+
     const rows = items.map((it, i) => {
-      const prevDepth = i > 0 ? items[i - 1].depth : -1;
-      const canIn = i > 0 && it.depth <= prevDepth && it.depth < 2;
-      const canOut = it.depth > 0;
-      const head = h('div', { class: 'acp-item-head' }, h('b', {}, (it.depth ? '↳ '.repeat(it.depth) + 'Sub item' : 'Item') + ' ' + (i + 1)),
-        h('span', { class: 'acp-item-tools' },
-          i > 0 ? btn('↑', () => change(n => { const [x] = n.splice(i, 1); n.splice(i - 1, 0, x); }), 'acp-mini') : null,
-          i < items.length - 1 ? btn('↓', () => change(n => { const [x] = n.splice(i, 1); n.splice(i + 1, 0, x); }), 'acp-mini') : null,
-          canIn ? h('button', { type: 'button', class: 'acp-btn acp-mini', title: 'Make sub item (goes under the item above)', onClick: () => change(n => { n[i].depth += 1; }) }, '→') : null,
-          canOut ? h('button', { type: 'button', class: 'acp-btn acp-mini', title: 'Move out one level', onClick: () => change(n => { const d = n[i].depth; n[i].depth -= 1; for (let k = i + 1; k < n.length && n[k].depth > d; k++) n[k].depth -= 1; }) }, '←') : null,
-          items.length > 1 ? btn('✕', () => change(n => { const d = n[i].depth; n.splice(i, 1); for (let k = i; k < n.length && n[k].depth > d; k++) n[k].depth -= 1; }), 'acp-mini acp-del') : null));
-      const a = it.a;
-      const linkSel = anchors.length ? select('Or link to a section on this page', '', [['', 'Choose a section…'], ...anchors], v => { if (v && a) { a.addAttributes({ href: '#' + v }); render(); } }) : null;
-      return h('div', { class: 'acp-item', style: 'margin-left:' + (it.depth * 14) + 'px' }, head,
-        field('Label', it.label, v => a && a.components(esc(v))),
-        field('Link (URL or #section)', it.href, v => a && a.addAttributes({ href: v || '#' })),
-        linkSel,
-        check('Open in new tab', it.newTab, on => a && (on ? a.addAttributes({ target: '_blank', rel: 'noopener' }) : a.removeAttributes(['target', 'rel']))),
-        h('div', { class: 'acp-quick' }, h('span', {}, 'Quick link:'),
+      const a = it.a, open = menuOpen === i;
+      const canIn = mPrev(items, i) >= 0 && mMaxDepth(items, i) < 2;
+      const canUp = mPrev(items, i) >= 0, canDown = mNext(items, i) >= 0;
+      const label = h('input', { type: 'text', class: 'acp-mlabel', placeholder: 'Menu label', onInput: debounce(e => a && a.components(esc(e.target.value || 'Menu item')), 220) });
+      label.value = it.label;
+      const line = h('div', { class: 'acp-mline' },
+        it.depth ? h('span', { class: 'acp-mdepth' }, '↳') : null,
+        label,
+        h('button', { type: 'button', class: 'acp-btn acp-mini' + (open ? ' on' : ''), title: open ? 'Close' : 'Link & move', onClick: () => { menuOpen = open ? -1 : i; render(); } }, open ? '▴' : '✎'),
+        items.length > 1 ? h('button', { type: 'button', class: 'acp-btn acp-mini acp-del', title: 'Remove item', onClick: () => change(n => { const d = n[i].depth; n.splice(i, 1); for (let k = i; k < n.length && n[k].depth > d; k++) n[k].depth -= 1; return -1; }) }, '✕') : null);
+      const more = open ? h('div', { class: 'acp-mmore' },
+        field('Link', it.href, v => a && a.addAttributes({ href: v || '#' }), { placeholder: 'https://…  or  #section' }),
+        h('div', { class: 'acp-quick' },
           btn('Plot map', () => { a?.addAttributes({ href: ctx.layoutUrl || '#' }); render(); }, 'acp-chip'),
           btn('WhatsApp', () => { a?.addAttributes({ href: 'https://wa.me/91' + (ctx.phone || '8838286576'), target: '_blank' }); render(); }, 'acp-chip'),
-          btn('Call', () => { a?.addAttributes({ href: 'tel:+91' + (ctx.phone || '8838286576') }); render(); }, 'acp-chip')));
+          btn('Call', () => { a?.addAttributes({ href: 'tel:+91' + (ctx.phone || '8838286576') }); render(); }, 'acp-chip')),
+        anchors.length ? select('Section on this page', '', [['', 'Choose…'], ...anchors], v => { if (v && a) { a.addAttributes({ href: '#' + v }); render(); } }) : null,
+        check('Open in new tab', it.newTab, on => a && (on ? a.addAttributes({ target: '_blank', rel: 'noopener' }) : a.removeAttributes(['target', 'rel']))),
+        h('div', { class: 'acp-mmove' },
+          canUp ? h('button', { type: 'button', class: 'acp-btn acp-mini', title: 'Move up (with its sub items)', onClick: () => change(n => mUp(n)(i)) }, '↑') : null,
+          canDown ? h('button', { type: 'button', class: 'acp-btn acp-mini', title: 'Move down (with its sub items)', onClick: () => change(n => mDown(n)(i)) }, '↓') : null,
+          canIn ? h('button', { type: 'button', class: 'acp-btn acp-chip', title: 'Put it under the item above (drop-down)', onClick: () => change(n => mIn(n)(i)) }, '→ Sub item') : null,
+          it.depth > 0 ? h('button', { type: 'button', class: 'acp-btn acp-chip', title: 'Move out one level', onClick: () => change(n => mOut(n)(i)) }, '← Move out') : null)) : null;
+      return h('div', { class: 'acp-mrow' + (open ? ' open' : ''), style: it.depth ? 'margin-left:' + (it.depth * 16) + 'px' : null }, line, more);
     });
+
     const vertical = has(root, 'maep-menu-v'), burger = has(root, 'maep-menu-burger');
     return [
-      section('Menu items', h('div', { class: 'acp-list' }, ...rows),
+      section('Menu items', h('div', { class: 'acp-mlist' }, ...rows),
+        btn('+ Add item', () => change(n => { n.push({ label: 'New item', href: '#', depth: 0 }); return n.length - 1; }), 'acp-add'),
+        h('p', { class: 'acp-hint' }, 'Type a name on each line. ✎ = link, move and "→ Sub item" (drop-down).')),
+      fold('layout', 'Layout',
+        h('div', { class: 'acp-seg' }, btn('Single line', () => run(() => root.removeClass('maep-menu-v')), vertical ? '' : 'on'), btn('Vertical', () => run(() => root.addClass('maep-menu-v')), vertical ? 'on' : '')),
+        select('Align', String(st['--mn-align'] || 'flex-start'), [['flex-start', 'Left'], ['center', 'Center'], ['flex-end', 'Right'], ['space-between', 'Spread out']], v => sty({ '--mn-align': v })),
+        check('☰ menu button on mobile', burger, on => run(() => (on ? root.addClass('maep-menu-burger') : root.removeClass(['maep-menu-burger', 'maep-menu-open']))))),
+      fold('look', 'Colours & size',
         h('div', { class: 'acp-grid2' },
-          btn('+ Add menu item', () => change(n => n.push({ label: 'New item', href: '#', depth: 0 })), 'acp-add'),
-          items.length ? btn('+ Add sub item (under last)', () => change(n => n.push({ label: 'Sub item', href: '#', depth: Math.min(2, n[n.length - 1].depth + 1) })), 'acp-add') : null),
-        h('p', { class: 'acp-hint' }, 'Like WordPress menus: → makes an item a sub item of the item above (drop-down). ← moves it back out. Up to 3 levels.')),
-      section('Menu layout',
-        h('div', { class: 'acp-seg' }, btn('Single line (horizontal)', () => run(() => root.removeClass('maep-menu-v')), vertical ? '' : 'on'), btn('Vertical (one below another)', () => run(() => root.addClass('maep-menu-v')), vertical ? 'on' : '')),
-        select('Align items', String(st['--mn-align'] || 'flex-start'), [['flex-start', 'Left'], ['center', 'Center'], ['flex-end', 'Right'], ['space-between', 'Spread out']], v => sty({ '--mn-align': v })),
-        check('On mobile, show a ☰ menu button (items open on tap)', burger, on => run(() => (on ? root.addClass('maep-menu-burger') : root.removeClass(['maep-menu-burger', 'maep-menu-open'])))),
-        h('p', { class: 'acp-hint' }, 'Sub items open as a drop-down when the mouse is over the item (tap on phones and tablets).')),
-      section('Menu look',
-        h('div', { class: 'acp-grid2' },
-          field('Text colour', st['--mn-color'] || '#1f2a37', v => sty({ '--mn-color': v }), { type: 'color' }),
-          field('Hover / active colour', st['--mn-hover'] || '#c9a14a', v => sty({ '--mn-hover': v }), { type: 'color' }),
-          field('Menu bar background', st['--mn-bg'] && st['--mn-bg'] !== 'transparent' ? st['--mn-bg'] : '#ffffff', v => sty({ '--mn-bg': v }), { type: 'color' }),
+          field('Text', st['--mn-color'] || '#1f2a37', v => sty({ '--mn-color': v }), { type: 'color' }),
+          field('Hover', st['--mn-hover'] || '#c9a14a', v => sty({ '--mn-hover': v }), { type: 'color' }),
+          field('Drop-down bg', st['--mn-sub-bg'] || '#ffffff', v => sty({ '--mn-sub-bg': v }), { type: 'color' }),
+          field('Drop-down text', st['--mn-sub-color'] || '#1f2a37', v => sty({ '--mn-sub-color': v }), { type: 'color' }),
+          field('Bar background', st['--mn-bg'] && st['--mn-bg'] !== 'transparent' ? st['--mn-bg'] : '#ffffff', v => sty({ '--mn-bg': v }), { type: 'color' }),
           btn('No bar background', () => run(() => sty({ '--mn-bg': 'transparent' })), 'acp-chip'),
-          field('Drop-down background', st['--mn-sub-bg'] || '#ffffff', v => sty({ '--mn-sub-bg': v }), { type: 'color' }),
-          field('Drop-down text colour', st['--mn-sub-color'] || '#1f2a37', v => sty({ '--mn-sub-color': v }), { type: 'color' }),
           field('Font size (px)', parseInt(st['--mn-size']) || 15, v => sty({ '--mn-size': (Number(v) || 15) + 'px' }), { type: 'number' }),
-          field('Space between items (px)', parseInt(st['--mn-gap']) || 22, v => sty({ '--mn-gap': (Number(v) || 0) + 'px' }), { type: 'number' }),
-          select('Font weight', String(st['--mn-weight'] || '600'), [['400', 'Normal'], ['600', 'Semi bold'], ['700', 'Bold'], ['800', 'Extra bold']], v => sty({ '--mn-weight': v })))),
+          field('Space (px)', parseInt(st['--mn-gap']) || 22, v => sty({ '--mn-gap': (Number(v) || 0) + 'px' }), { type: 'number' }),
+          select('Weight', String(st['--mn-weight'] || '600'), [['400', 'Normal'], ['600', 'Semi bold'], ['700', 'Bold'], ['800', 'Extra bold']], v => sty({ '--mn-weight': v })))),
     ];
   };
 

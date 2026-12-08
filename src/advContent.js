@@ -1,5 +1,6 @@
 import { ICON_GROUPS, ALL_ICONS, searchIcons } from './iconLibrary.js';
 import { galleryItemHtml, galleryHtml, ytId, videoGridHtml, videoTagHtml } from './maepGallery.js';
+import { menuItemsHtml } from './maepWidgets.js';
 
 // Right-side "Content" panel for the Advanced editor.
 // For the selected element it finds the module it belongs to (accordion, tabs, carousel, card,
@@ -46,9 +47,9 @@ function kindOf(c) {
 const ICONS = ALL_ICONS;
 const cssStr = v => '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
 const fromCssStr = v => String(v || '').trim().replace(/^['"]|['"]$/g, '').replace(/\\([0-9a-f]{2,6})\s?/gi, (m, hx) => String.fromCodePoint(parseInt(hx, 16)));
-const TITLES = { accordion: 'Accordion', tabs: 'Tabs', carousel: 'Carousel', slider: 'Card slider', card: 'Advance card', stack: 'Stack', enquiry: 'Enquiry form', social: 'Social icons', video: 'Video', image: 'Image', location: 'Location map', plotmap: 'Plot map', whatsapp: 'WhatsApp button', call: 'Call button', button: 'Button / link', divider: 'Divider', list: 'List', heading: 'Title', text: 'Text', spacer: 'Spacer', gallery: 'Gallery', videos: 'Video grid', price: 'Price card', feature: 'Feature card', amenities: 'Amenities' };
+const TITLES = { accordion: 'Accordion', tabs: 'Tabs', carousel: 'Carousel', slider: 'Card slider', card: 'Advance card', stack: 'Stack', enquiry: 'Enquiry form', social: 'Social icons', video: 'Video', image: 'Image', location: 'Location map', plotmap: 'Plot map', whatsapp: 'WhatsApp button', call: 'Call button', button: 'Button / link', divider: 'Divider', list: 'List', heading: 'Title', text: 'Text', spacer: 'Spacer', gallery: 'Gallery', videos: 'Video grid', price: 'Price card', feature: 'Feature card', amenities: 'Amenities', menu: 'Menu' };
 // Big modules win over small ones: clicking the question of an accordion edits the accordion.
-const OUTER = ['accordion', 'tabs', 'carousel', 'slider', 'card', 'enquiry', 'gallery', 'videos', 'price', 'feature', 'amenities', 'social'];
+const OUTER = ['menu', 'accordion', 'tabs', 'carousel', 'slider', 'card', 'enquiry', 'gallery', 'videos', 'price', 'feature', 'amenities', 'social'];
 
 function moduleOf(sel) {
   const chain = [sel, ...(sel.parents?.() || [])];
@@ -118,6 +119,9 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
   if (!host) return () => {};
   let current = null, collapsed = false;
   const um = editor.UndoManager;
+  // Record panel changes as undo steps, then put tracking back the way it was (never leave undo switched off).
+  const umOn = () => { const was = um?.um?.isTracking?.() ?? true; um?.start?.(); return was; };
+  const umOff = was => { if (!was) um?.stop?.(); };
 
   const field = (label, value, onChange, { multiline = false, type = 'text', placeholder = '' } = {}) => {
     const live = debounce(v => onChange(v), 220);
@@ -259,7 +263,7 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
     }), 'acp-add'));
   };
   const moveComp = (parent, comp, to) => { const cl = comp.clone(); comp.remove(); parent.append(cl, { at: to }); };
-  const run = fn => { um?.start?.(); try { fn(); } finally { um?.stop?.(); } setTimeout(render, 30); };
+  const run = fn => { const umWas = umOn(); try { fn(); } finally { umOff(umWas); } setTimeout(render, 30); };
 
   // Texts inside a component, each as an input (long ones as text boxes).
   const textFields = (root, { title = 'Texts', skip = [] } = {}) => {
@@ -285,7 +289,7 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
 
   // A box that holds other modules (a tab's content): its own texts, the modules inside it
   // (Edit / ↑ ↓ / ✕), and "+ Add" for text, image, video, gallery, accordion …
-  const ADDABLE = [['text', 'Text'], ['heading', 'Title'], ['list', 'List'], ['image', 'Image'], ['video', 'Video'], ['videogrid', 'Video grid'], ['gallery', 'Gallery'], ['accordion', 'Accordion'], ['card', 'Advance card'], ['carousel', 'Carousel'], ['slider', 'Card slider'], ['button', 'Button'], ['feature', 'Feature card'], ['price', 'Price card'], ['amenities', 'Amenities'], ['location', 'Location map'], ['plotmap', 'Plot map'], ['whatsapp', 'WhatsApp button'], ['call', 'Call button'], ['divider', 'Divider'], ['spacer', 'Spacer']];
+  const ADDABLE = [['text', 'Text'], ['heading', 'Title'], ['list', 'List'], ['image', 'Image'], ['video', 'Video'], ['videogrid', 'Video grid'], ['gallery', 'Gallery'], ['accordion', 'Accordion'], ['card', 'Advance card'], ['carousel', 'Carousel'], ['slider', 'Card slider'], ['button', 'Button'], ['feature', 'Feature card'], ['price', 'Price card'], ['amenities', 'Amenities'], ['location', 'Location map'], ['plotmap', 'Plot map'], ['whatsapp', 'WhatsApp button'], ['call', 'Call button'], ['menu', 'Menu'], ['divider', 'Divider'], ['spacer', 'Spacer']];
   const holder = (box, title, beforeAdd) => {
     const inside = kids(box);
     const own = textItems(box).filter(it => { const up = [it.comp, ...it.comp.parents()]; const stop = up.indexOf(box); return !up.slice(0, stop < 0 ? up.length : stop).some(c => c !== it.comp && OUTER.concat(['list', 'video', 'location', 'plotmap']).includes(kindOf(c))); });
@@ -297,7 +301,7 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
       const id = pick.value; if (!id) return;
       beforeAdd?.();
       let added;
-      um?.start?.(); try { added = box.append(bm.get(id).get('content')); } finally { um?.stop?.(); }
+      const umWas = umOn(); try { added = box.append(bm.get(id).get('content')); } finally { umOff(umWas); }
       const nc = [].concat(added)[0];
       if (nc) setTimeout(() => editor.select(nc), 60); else setTimeout(render, 60);
     };
@@ -327,6 +331,99 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
   };
 
   // ---------- module editors ----------
+  // Button icon: on / off, Start or End, icon, size, space, colour. Stored as CSS variables on the button.
+  const buttonIcon = root => {
+    const st = root.getStyle?.() || {};
+    const on = has(root, 'maep-bi'), end = has(root, 'maep-bi-end');
+    const icon = fromCssStr(st['--bi']) || '→';
+    const sty = obj => root.addStyle(obj);
+    const toggle = v => run(() => { if (v) { root.addClass('maep-bi'); if (!st['--bi']) sty({ '--bi': cssStr('→') }); } else root.removeClass(['maep-bi', 'maep-bi-end']); });
+    const setPos = e => run(() => (e ? root.addClass('maep-bi-end') : root.removeClass('maep-bi-end')));
+    return section('Button icon',
+      check('Show an icon on this button', on, toggle),
+      on ? h('div', { class: 'acp-seg' }, btn('⇤ Start (before text)', () => setPos(false), end ? '' : 'on'), btn('End (after text) ⇥', () => setPos(true), end ? 'on' : '')) : null,
+      on ? iconPicker(icon, ic => sty({ '--bi': cssStr(ic) })) : null,
+      on ? h('div', { class: 'acp-grid2' },
+        field('Icon size (px)', parseInt(st['--bi-size']) || '', v => sty({ '--bi-size': v === '' ? '' : (Number(v) || 16) + 'px' }), { type: 'number', placeholder: 'auto' }),
+        field('Space to text (px)', parseInt(st['--bi-gap']) || 8, v => sty({ '--bi-gap': (Number(v) || 0) + 'px' }), { type: 'number' }),
+        field('Icon colour', st['--bi-color'] || '#ffffff', v => sty({ '--bi-color': v }), { type: 'color' }),
+        btn('Same as text colour', () => run(() => sty({ '--bi-color': '' })), 'acp-chip')) : null);
+  };
+
+  // Menu (like WordPress → Menus): items with label + link, sub items in levels, layout, colours, mobile ☰.
+  const menuEditor = root => {
+    const list = first(root, c => has(c, 'maep-menu-list'));
+    const items = [];
+    const walk = (ul, depth) => kids(ul).forEach(li => {
+      if (!has(li, 'maep-mi')) return;
+      const a = kids(li).find(k => tag(k) === 'a');
+      const el = a?.getEl?.();
+      items.push({ a, label: (el ? el.textContent : '').trim() || 'Menu item', href: attr(a, 'href') || '#', newTab: attr(a, 'target') === '_blank', depth });
+      const sub = kids(li).find(k => has(k, 'maep-sub'));
+      if (sub) walk(sub, depth + 1);
+    });
+    if (list) walk(list, 0);
+    const write = next => {
+      const at = list ? root.components().indexOf(list) : root.components().length;
+      list?.remove();
+      root.append(menuItemsHtml(next), { at });
+    };
+    const change = fn => run(() => { const next = items.map(({ a, ...x }) => ({ ...x })); fn(next); write(next); });
+    const st = root.getStyle?.() || {};
+    const sty = obj => root.addStyle(obj);
+    // Sections on this page that have a Custom ID (Styling → Extra), to link with #id.
+    const anchors = [];
+    const collect = c => kids(c).forEach(k => { const id = attr(k, 'id'); if (id && !/^i[a-z0-9]{3,6}(-\d+)?$/i.test(id)) anchors.push([id, (k.get('name') || tag(k)) + ' (#' + id + ')']); collect(k); });
+    collect(editor.getWrapper());
+    const rows = items.map((it, i) => {
+      const prevDepth = i > 0 ? items[i - 1].depth : -1;
+      const canIn = i > 0 && it.depth <= prevDepth && it.depth < 2;
+      const canOut = it.depth > 0;
+      const head = h('div', { class: 'acp-item-head' }, h('b', {}, (it.depth ? '↳ '.repeat(it.depth) + 'Sub item' : 'Item') + ' ' + (i + 1)),
+        h('span', { class: 'acp-item-tools' },
+          i > 0 ? btn('↑', () => change(n => { const [x] = n.splice(i, 1); n.splice(i - 1, 0, x); }), 'acp-mini') : null,
+          i < items.length - 1 ? btn('↓', () => change(n => { const [x] = n.splice(i, 1); n.splice(i + 1, 0, x); }), 'acp-mini') : null,
+          canIn ? h('button', { type: 'button', class: 'acp-btn acp-mini', title: 'Make sub item (goes under the item above)', onClick: () => change(n => { n[i].depth += 1; }) }, '→') : null,
+          canOut ? h('button', { type: 'button', class: 'acp-btn acp-mini', title: 'Move out one level', onClick: () => change(n => { const d = n[i].depth; n[i].depth -= 1; for (let k = i + 1; k < n.length && n[k].depth > d; k++) n[k].depth -= 1; }) }, '←') : null,
+          items.length > 1 ? btn('✕', () => change(n => { const d = n[i].depth; n.splice(i, 1); for (let k = i; k < n.length && n[k].depth > d; k++) n[k].depth -= 1; }), 'acp-mini acp-del') : null));
+      const a = it.a;
+      const linkSel = anchors.length ? select('Or link to a section on this page', '', [['', 'Choose a section…'], ...anchors], v => { if (v && a) { a.addAttributes({ href: '#' + v }); render(); } }) : null;
+      return h('div', { class: 'acp-item', style: 'margin-left:' + (it.depth * 14) + 'px' }, head,
+        field('Label', it.label, v => a && a.components(esc(v))),
+        field('Link (URL or #section)', it.href, v => a && a.addAttributes({ href: v || '#' })),
+        linkSel,
+        check('Open in new tab', it.newTab, on => a && (on ? a.addAttributes({ target: '_blank', rel: 'noopener' }) : a.removeAttributes(['target', 'rel']))),
+        h('div', { class: 'acp-quick' }, h('span', {}, 'Quick link:'),
+          btn('Plot map', () => { a?.addAttributes({ href: ctx.layoutUrl || '#' }); render(); }, 'acp-chip'),
+          btn('WhatsApp', () => { a?.addAttributes({ href: 'https://wa.me/91' + (ctx.phone || '8838286576'), target: '_blank' }); render(); }, 'acp-chip'),
+          btn('Call', () => { a?.addAttributes({ href: 'tel:+91' + (ctx.phone || '8838286576') }); render(); }, 'acp-chip')));
+    });
+    const vertical = has(root, 'maep-menu-v'), burger = has(root, 'maep-menu-burger');
+    return [
+      section('Menu items', h('div', { class: 'acp-list' }, ...rows),
+        h('div', { class: 'acp-grid2' },
+          btn('+ Add menu item', () => change(n => n.push({ label: 'New item', href: '#', depth: 0 })), 'acp-add'),
+          items.length ? btn('+ Add sub item (under last)', () => change(n => n.push({ label: 'Sub item', href: '#', depth: Math.min(2, n[n.length - 1].depth + 1) })), 'acp-add') : null),
+        h('p', { class: 'acp-hint' }, 'Like WordPress menus: → makes an item a sub item of the item above (drop-down). ← moves it back out. Up to 3 levels.')),
+      section('Menu layout',
+        h('div', { class: 'acp-seg' }, btn('Single line (horizontal)', () => run(() => root.removeClass('maep-menu-v')), vertical ? '' : 'on'), btn('Vertical (one below another)', () => run(() => root.addClass('maep-menu-v')), vertical ? 'on' : '')),
+        select('Align items', String(st['--mn-align'] || 'flex-start'), [['flex-start', 'Left'], ['center', 'Center'], ['flex-end', 'Right'], ['space-between', 'Spread out']], v => sty({ '--mn-align': v })),
+        check('On mobile, show a ☰ menu button (items open on tap)', burger, on => run(() => (on ? root.addClass('maep-menu-burger') : root.removeClass(['maep-menu-burger', 'maep-menu-open'])))),
+        h('p', { class: 'acp-hint' }, 'Sub items open as a drop-down when the mouse is over the item (tap on phones and tablets).')),
+      section('Menu look',
+        h('div', { class: 'acp-grid2' },
+          field('Text colour', st['--mn-color'] || '#1f2a37', v => sty({ '--mn-color': v }), { type: 'color' }),
+          field('Hover / active colour', st['--mn-hover'] || '#c9a14a', v => sty({ '--mn-hover': v }), { type: 'color' }),
+          field('Menu bar background', st['--mn-bg'] && st['--mn-bg'] !== 'transparent' ? st['--mn-bg'] : '#ffffff', v => sty({ '--mn-bg': v }), { type: 'color' }),
+          btn('No bar background', () => run(() => sty({ '--mn-bg': 'transparent' })), 'acp-chip'),
+          field('Drop-down background', st['--mn-sub-bg'] || '#ffffff', v => sty({ '--mn-sub-bg': v }), { type: 'color' }),
+          field('Drop-down text colour', st['--mn-sub-color'] || '#1f2a37', v => sty({ '--mn-sub-color': v }), { type: 'color' }),
+          field('Font size (px)', parseInt(st['--mn-size']) || 15, v => sty({ '--mn-size': (Number(v) || 15) + 'px' }), { type: 'number' }),
+          field('Space between items (px)', parseInt(st['--mn-gap']) || 22, v => sty({ '--mn-gap': (Number(v) || 0) + 'px' }), { type: 'number' }),
+          select('Font weight', String(st['--mn-weight'] || '600'), [['400', 'Normal'], ['600', 'Semi bold'], ['700', 'Bold'], ['800', 'Extra bold']], v => sty({ '--mn-weight': v })))),
+    ];
+  };
+
   const EDIT = {
     accordion(root) {
       const items = kids(root).filter(c => tag(c) === 'details');
@@ -440,7 +537,7 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
         const imgs = find(root, c => kindOf(c) === 'image').map(im => ({ type: 'image', src: im.get('src'), caption: attr(im, 'alt') || '' }));
         return [
           section('Upgrade', h('p', { class: 'acp-hint' }, 'Switch to the new gallery: photos and videos, 5 per row, pop-up slide show.'),
-            btn('Switch to pop-up gallery', () => { const parent = root.parent(); const at = parent.components().indexOf(root); um?.start?.(); const [n] = parent.append(galleryHtml(imgs, 5), { at }); root.remove(); um?.stop?.(); editor.select(n); }, 'acp-add')),
+            btn('Switch to pop-up gallery', () => { const parent = root.parent(); const at = parent.components().indexOf(root); const umWas = umOn(); const [n] = parent.append(galleryHtml(imgs, 5), { at }); root.remove(); umOff(umWas); editor.select(n); }, 'acp-add')),
           repeater('Photos', root, cols, c => [imageOfComp('Photo', c)], { addLabel: '+ Add photo' }),
         ];
       }
@@ -533,15 +630,16 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
           const parent = root.parent(); if (!parent) return;
           const at = parent.components().indexOf(root);
           const html = root.toHTML().replace(new RegExp('^<' + t), '<' + v).replace(new RegExp('</' + t + '>$'), '</' + v + '>');
-          um?.start?.(); const [n] = parent.append(html, { at }); root.remove(); um?.stop?.();
+          const umWas = umOn(); const [n] = parent.append(html, { at }); root.remove(); umOff(umWas);
           editor.select(n);
         })),
       ];
     },
     button(root) {
       const isA = tag(root) === 'a';
-      return [textFields(root, { title: 'Button text' }), isA ? section('Link', ...linkFields(root)) : null];
+      return [textFields(root, { title: 'Button text' }), isA ? section('Link', ...linkFields(root)) : null, buttonIcon(root)];
     },
+    menu(root) { return menuEditor(root); },
     whatsapp(root) {
       const href = attr(root, 'href') || '';
       const num = digits(href.split('?')[0]).slice(-10);
@@ -553,11 +651,12 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
         section('WhatsApp',
           field('WhatsApp number (10 digits)', num, v => { n = v; setHref(n, m); }, { type: 'tel' }),
           field('Ready message (optional)', msg, v => { m = v; setHref(n, m); }, { multiline: true, placeholder: 'Hi, I want plot details…' })),
+        buttonIcon(root),
       ];
     },
     call(root) {
       const num = digits(attr(root, 'href')).slice(-10);
-      return [textFields(root, { title: 'Button text' }), section('Phone', field('Phone number (10 digits)', num, v => root.addAttributes({ href: 'tel:+91' + digits(v).slice(-10) }), { type: 'tel' }))];
+      return [textFields(root, { title: 'Button text' }), section('Phone', field('Phone number (10 digits)', num, v => root.addAttributes({ href: 'tel:+91' + digits(v).slice(-10) }), { type: 'tel' })), buttonIcon(root)];
     },
     location(root) {
       const src = attr(root, 'src') || '';
@@ -587,7 +686,7 @@ export function mountContentPanel(editor, host, { upload, ctx = {} } = {}) {
           const parent = root.parent(); if (!parent) return;
           const list = (hasVideo ? [root.get('provider') === 'so' ? root.get('src') : 'https://youtu.be/' + id] : []).concat(ok.map(o => o.src));
           const at = parent.components().indexOf(root);
-          um?.start?.(); const [g] = parent.append(videoGridHtml(list, 5), { at }); root.remove(); um?.stop?.();
+          const umWas = umOn(); const [g] = parent.append(videoGridHtml(list, 5), { at }); root.remove(); umOff(umWas);
           editor.select(g);
         } });
       return [bulkVideos, section('Video',

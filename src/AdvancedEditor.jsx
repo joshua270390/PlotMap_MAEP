@@ -607,6 +607,9 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       if (!css.includes('.maep-list')) editor.addStyle(LIST_CSS);
       if (!css.includes('.maep-bi')) editor.addStyle(BTN_ICON_CSS);
       if (!css.includes('.maep-menu-list')) editor.addStyle(MENU_CSS);
+      else editor.Css.getRules().forEach(r => { // menus made before: a little more space around each item
+        if (/^\.maep-mi\s*>\s*a$/.test(r.selectorsToString?.() || '') && r.getStyle()['padding-left'] === '4px') r.setStyle({ ...r.getStyle(), 'padding-left': '10px', 'padding-right': '10px' });
+      });
       if (!css.includes('--tab-active-bg')) editor.addStyle(TAB_VAR_CSS);
       if (!css.includes('.maep-gal-item')) editor.addStyle(GALLERY_CSS);
       if (!css.includes('.maep-video-grid')) editor.addStyle(VIDEO_GRID_CSS);
@@ -815,11 +818,13 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
           {!selected && <p className="lbe-hint">Click any element on the page to style it: colours, fonts, spacing, size, borders, background and layout.</p>}
           <div ref={contentRef} className="adv-content" />
           <div className="adv-state" style={selected && linkSel ? undefined : { display: 'none' }}>
-            <span>Style for</span>
-            <button type="button" className={hoverMode ? '' : 'on'} onClick={() => actionsRef.current.setHover?.(false)}>Normal</button>
-            <button type="button" className={hoverMode ? 'on' : ''} onClick={() => actionsRef.current.setHover?.(true)}>Hover (mouse over)</button>
+            <div className="adv-state-label">Style for</div>
+            <div className="adv-state-seg" role="tablist">
+              <button type="button" role="tab" aria-selected={!hoverMode} className={hoverMode ? '' : 'on'} onClick={() => actionsRef.current.setHover?.(false)}>Normal</button>
+              <button type="button" role="tab" aria-selected={hoverMode} className={hoverMode ? 'on' : ''} onClick={() => actionsRef.current.setHover?.(true)}>Hover</button>
+            </div>
+            {hoverMode && <p className="adv-state-hint">Editing the look when the mouse is on it. Computers only, phones show Normal.</p>}
           </div>
-          {selected && linkSel && hoverMode && <p className="adv-state-hint">Now styling the <b>hover</b> look (when the mouse is on it). The page shows it while this is on. Phones have no mouse, so they show the normal look.</p>}
           <div className="adv-device-note" style={selected ? undefined : { display: 'none' }}>Styles you set now apply to <b>{{ desktop: 'Desktop (all screens)', tablet: 'Tablet (≤ 992 px)', mobile: 'Mobile (≤ 760 px)' }[device]}</b>. Switch Desktop / Tablet / Mobile above to style each one.</div>
           <div className="adv-label" style={selected ? undefined : { display: 'none' }}>Settings</div>
           <div ref={traitsRef} className="adv-traits" />

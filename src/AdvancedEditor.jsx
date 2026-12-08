@@ -686,6 +686,9 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     let timer;
     const emit = () => { clearTimeout(timer); timer = setTimeout(() => !dead && onChange({ project: editor.getProjectData(), html: editor.getHtml(), css: editor.getCss() }), 400); };
     editor.on('update', emit);
+    // Pressing Save & publish right after an edit: hand over the latest page first (no 0.4 s gap).
+    const flushOnSave = e => { if (dead || !e.target.closest?.('.ll-save')) return; clearTimeout(timer); onChange({ project: editor.getProjectData(), html: editor.getHtml(), css: editor.getCss() }); };
+    document.addEventListener('pointerdown', flushOnSave, true);
     editor.on('load', () => { if (start) emit(); });
     // Hover look for buttons and links: Styling → "Hover (mouse over)" edits the :hover style of the
     // selected element (per device). While it is on, the page shows the hover look so you can see it.
@@ -774,7 +777,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
     };
     const ro = new ResizeObserver(() => fitDesktop()); if (canvasRef.current) ro.observe(canvasRef.current);
     editor.on('load', () => setTimeout(fitDesktop, 50)); editor.on('change:device', () => setTimeout(fitDesktop, 60));
-    return () => { dead = true; document.removeEventListener('keydown', onKey); unhookFrame(); document.removeEventListener('copy', onCopyEvent); clearTimeout(toastT.current); addBoxObs?.disconnect(); unmountContent(); tbObs?.disconnect(); clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); typing = null; panelEl?.removeEventListener('input', onLive); panelEl?.removeEventListener('keydown', onLiveKey); ['pointerdown', 'mousedown', 'click'].forEach(t => panelEl?.removeEventListener(t, onSwatch, true)); nativeInput.remove(); clearTimeout(colorT); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
+    return () => { dead = true; document.removeEventListener('pointerdown', flushOnSave, true); document.removeEventListener('keydown', onKey); unhookFrame(); document.removeEventListener('copy', onCopyEvent); clearTimeout(toastT.current); addBoxObs?.disconnect(); unmountContent(); tbObs?.disconnect(); clearTimeout(fitT); ro.disconnect(); clearTimeout(liveT); typing = null; panelEl?.removeEventListener('input', onLive); panelEl?.removeEventListener('keydown', onLiveKey); ['pointerdown', 'mousedown', 'click'].forEach(t => panelEl?.removeEventListener(t, onSwatch, true)); nativeInput.remove(); clearTimeout(colorT); unwire(); clearTimeout(timer); clearTimeout(naming); editor.destroy(); edRef.current = null; };
   }, []);
 
   const ed = () => edRef.current;

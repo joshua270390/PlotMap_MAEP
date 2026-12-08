@@ -212,3 +212,7 @@ details.acp-fold>summary::-webkit-details-marker{display:none}
 details.acp-fold>summary::after{content:'▾';color:#64748b}
 details.acp-fold[open]>summary::after{content:'▴'}
 details.acp-fold:not([open]){gap:0}
+
+.acp-linknote{font-size:11.5px;line-height:1.4;font-weight:600}
+.acp-linknote.ok{color:#15803d}
+.acp-linknote.warn{color:#b45309}

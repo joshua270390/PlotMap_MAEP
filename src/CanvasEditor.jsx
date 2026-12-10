@@ -2,13 +2,20 @@
 // Works for every project because it only relies on data-tk (text), data-sk (road/ground) and data-id (plot).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FONTS, constrainMove, plotOfText, patchText, resetText, setPlotFill, setShapeFill, snapAngle, tWrap, toHex } from './canvasStyle.js';
+import { copyableText, deleteTexts, pasteTexts, setTextWords, textSource } from './adminData.js';
+
+// Copied map texts (road names, dimensions …). Kept while the page is open, so it works across projects too.
+let CLIP = [], pasteStep = 0;
 
 const sel = (kind, key) => kind === 'text' ? `[data-tk="${key}"]` : kind === 'plot' ? `path[data-id="${key}"]` : `[data-sk="${key}"]`;
 
-export default function CanvasEditor({ cv, ax, setAd, vpRef, ovRef, onClose }) {
+export default function CanvasEditor({ cv, ax, setAd, vpRef, ovRef, onClose, onSelect }) {
   const boxRef = useRef(null), barRef = useRef(null), geo = useRef(null), act = useRef(null);
   const [base, setBase] = useState(null);
   const [fx, setFx] = useState(false);
+  const [note, setNoteS] = useState('');
+  const noteT = useRef(null);
+  const setNote = v => { setNoteS(v); clearTimeout(noteT.current); noteT.current = setTimeout(() => setNoteS(''), 2600); };
   const items = cv ? (cv.items || [cv]) : [];
   const kOf = o => o.kind === 'plot' ? o.id : o.key;
   const texts = items.filter(o => o.kind === 'text').map(kOf);
@@ -68,8 +75,9 @@ export default function CanvasEditor({ cv, ax, setAd, vpRef, ovRef, onClose }) {
         const vr = vp.getBoundingClientRect();
         items.forEach((o, i) => {
           const b = extraRefs.current[i]; if (!b) return;
+          if (items.length > 60) { b.style.display = 'none'; return; } // "select all": no box per text, keeps the map smooth
           const e2 = ovRef.current?.querySelector(sel(o.kind, kOf(o)));
-          if (!e2 || !multi) { b.style.display = 'none'; return; }
+          if (!e2 || !multi || items.length > 60) { b.style.display = 'none'; return; }
           const r = e2.getBoundingClientRect();
           b.style.display = 'block';
           b.style.left = (r.left + r.width / 2 - vr.left) + 'px'; b.style.top = (r.top + r.height / 2 - vr.top) + 'px';
@@ -84,9 +92,16 @@ export default function CanvasEditor({ cv, ax, setAd, vpRef, ovRef, onClose }) {
 
   // Keyboard arrows move the selected text(s); Shift = bigger steps. Plot texts stay inside their plot.
   const keyRef = useRef(null);
-  keyRef.current = { texts, ad: ax.ad, setAd, root: ovRef.current };
+  keyRef.current = { texts, ad: ax.ad, setAd, root: ovRef.current, copy: () => doCopy(), paste: () => doPaste(), del: () => doDelete() };
   useEffect(() => {
     const onKey = e => {
+      const ae0 = document.activeElement, typing = ae0 && (/^(TEXTAREA|SELECT|INPUT)$/.test(ae0.tagName) || ae0.isContentEditable);
+      if (!typing && (e.ctrlKey || e.metaKey) && !e.altKey && ['c', 'v'].includes(e.key.toLowerCase())) {
+        const r = e.key.toLowerCase() === 'c' ? keyRef.current.copy() : keyRef.current.paste();
+        if (r) e.preventDefault();
+        return;
+      }
+      if (!typing && (e.key === 'Delete' || e.key === 'Backspace') && keyRef.current.del(true)) { e.preventDefault(); return; }
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (!d || e.ctrlKey || e.metaKey || e.altKey) return;
       const ae = document.activeElement; if (ae && (/^(TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable || (ae.tagName === 'INPUT' && !/^(checkbox|color|button|radio)$/.test(ae.type)))) return;
@@ -105,6 +120,30 @@ export default function CanvasEditor({ cv, ax, setAd, vpRef, ovRef, onClose }) {
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   }, []);
+
+  // ---- words, copy, paste, delete (road names, dimensions, labels; works on every project) ----
+  const copyKeys = texts.filter(copyableText);
+  function doCopy() {
+    const clip = copyKeys.map(k => textSource(ax, k)).filter(Boolean);
+    if (!clip.length) return false;
+    CLIP = clip; pasteStep = 0; setNote('Copied ' + (clip.length > 1 ? clip.length + ' texts' : '"' + clip[0].t + '"') + ' — Ctrl+V to paste');
+    return true;
+  }
+  function doPaste() {
+    if (!CLIP.length) return false;
+    pasteStep += 1;
+    let keys = [];
+    setAd(ad => { const [n, k] = pasteTexts(ad, CLIP, pasteStep); keys = k; return n; });
+    setTimeout(() => { if (keys.length && onSelect) { const its = keys.map(k => ({ kind: 'text', key: k })); onSelect({ ...its[its.length - 1], items: its.length > 1 ? its : undefined }); } setNote('Pasted — drag it to its place'); }, 0);
+    return true;
+  }
+  const delKeys = texts.filter(k => k.startsWith('xt') || k.startsWith('dm:'));
+  function doDelete(fromKey) {
+    if (!delKeys.length || (fromKey && delKeys.length !== texts.length)) return false;
+    setAd(ad => deleteTexts(ad, delKeys)); onClose && onClose(); return true;
+  }
+  const single = texts.length === 1 && !fills.length ? texts[0] : null;
+  const src = single && copyableText(single) ? textSource(ax, single) : null;
 
   if (!cv) return null;
 
@@ -167,6 +206,13 @@ export default function CanvasEditor({ cv, ax, setAd, vpRef, ovRef, onClose }) {
       {multi && items.map((o, i) => <div key={o.kind + kOf(o)} ref={el => { extraRefs.current[i] = el; }} className="cv-box cv-ui" style={{ display: 'none' }} />)}
       <div ref={barRef} className="cv-bar cv-ui" role="toolbar" aria-label={kind === 'text' ? 'Text options' : 'Background colour options'}>
         {multi && <span className="cv-lbl">{items.length} selected</span>}
+        {src && <WordsBox key={single} value={src.t} onChange={v => setAd(ad => setTextWords(ad, ax, single, v))} />}
+        {(copyKeys.length > 0 || CLIP.length > 0) && <>
+          {copyKeys.length > 0 && <button type="button" className="cv-txt" title="Copy (Ctrl+C)" onClick={doCopy}>⧉ Copy</button>}
+          {CLIP.length > 0 && <button type="button" className="cv-txt" title="Paste a copy (Ctrl+V)" onClick={doPaste}>📋 Paste</button>}
+          {delKeys.length > 0 && delKeys.length === texts.length && <button type="button" className="cv-txt" title="Delete (Del)" onClick={() => doDelete()}>🗑</button>}
+          <span className="cv-sep" />
+        </>}
         {texts.length > 0 && <>
           <label className="cv-col" title="Text colour"><input type="color" value={s.fill || base?.fill || '#000000'} onChange={e => t({ fill: e.target.value })} aria-label="Text colour" /></label>
           <span className="cv-sep" />
@@ -224,6 +270,7 @@ export default function CanvasEditor({ cv, ax, setAd, vpRef, ovRef, onClose }) {
         </>}
 
         <button type="button" className="cv-x" onClick={onClose} aria-label="Close selection">×</button>
+        {note && <div className="cv-note">{note}</div>}
       </div>
     </>
   );
@@ -231,4 +278,14 @@ export default function CanvasEditor({ cv, ax, setAd, vpRef, ovRef, onClose }) {
 
 function Rng({ lbl, v, min, max, step, unit = '', on }) {
   return <label className="cv-rng"><span>{lbl}</span><input type="range" min={min} max={max} step={step} value={v} onChange={e => on(+e.target.value)} aria-label={lbl} /><em>{v}{unit}</em></label>;
+}
+
+// Words of the selected road name / label / dimension (saved as you type).
+function WordsBox({ value, onChange }) {
+  const [v, setV] = useState(value);
+  const t = useRef(null);
+  useEffect(() => () => clearTimeout(t.current), []);
+  return <input className="cv-words" type="text" value={v} aria-label="Text" title="Change the words"
+    onChange={e => { const nv = e.target.value; setV(nv); clearTimeout(t.current); t.current = setTimeout(() => { if (nv.trim()) onChange(nv.trim()); }, 300); }}
+    onKeyDown={e => e.stopPropagation()} />;
 }

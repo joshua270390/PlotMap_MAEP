@@ -347,7 +347,7 @@ function PlotMapApp({ geometry, backToProject = null }) {
         history={{ undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0 }}
         onOpen3D={geometry.show3D ? () => setShow3D(true) : undefined}>
         {syncNote ? <div className="sync-note" role="alert">{syncNote}</div> : savedAt ? <div className="sync-note ok" role="status">✓ Saved — everyone can see this change</div> : null}
-        {!userMode && !checkingUserSession && <AdminPanel allGeometries={GEOMETRIES} employeeSession={Boolean(employeeToken)} employeeToken={employeeToken} geometry={geometry} panel={panel} setPanel={setPanel} ax={ax} setAd={setAdH} sel={sel} selD={selD} status={status} setStatus={setStatus} initialAdminPin={adminPin} cv={cv}
+        {!userMode && !checkingUserSession && <AdminPanel allGeometries={GEOMETRIES} employeeSession={Boolean(employeeToken)} employeeToken={employeeToken} geometry={geometry} panel={panel} setPanel={setPanel} ax={ax} setAd={setAdH} setCv={setCv} sel={sel} selD={selD} status={status} setStatus={setStatus} initialAdminPin={adminPin} cv={cv}
           addMode={addMode} setAddMode={setAddMode} clearSel={clearSel} onAdminAuth={handleAdminAuth} onAdminExit={() => { setAdminEnquiries([]); setCv(null); }} />}
       </PlotMap>
       {closedPlot != null && <PlotStatusModal id={closedPlot.id} status={closedPlot.status} ax={ax}

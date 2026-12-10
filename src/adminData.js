@@ -11,7 +11,7 @@ const modelFor = geometry => {
   P.forEach(([id, x, y, , area]) => { AREAS[id] = area; POS[id] = [x, y]; });
   return { P, DM: geometry?.compact ? (geometry.LB || []) : (geometry?.DM || V_DM), AREAS, POS };
 };
-export const AD0 = () => ({ lbl: {}, area: {}, pos: {}, dm: {}, dmDel: [], dmAdd: [], colors: {}, mapColors: {}, plotDetails: {}, textStyles: {}, shapeFills: {}, rate: 0 });
+export const AD0 = () => ({ lbl: {}, area: {}, pos: {}, dm: {}, dmDel: [], dmAdd: [], colors: {}, mapColors: {}, plotDetails: {}, textStyles: {}, shapeFills: {}, textOverrides: {}, extraTexts: {}, rate: 0 });
 export const loadAd = geometry => { try { return Object.assign(AD0(), JSON.parse(localStorage.getItem(projectKey(geometry)) || '{}')); } catch (_) { return AD0(); } };
 export const saveAd = (ad, geometry) => { try { localStorage.setItem(projectKey(geometry), JSON.stringify(ad)); } catch (_) {} };
 
@@ -42,7 +42,10 @@ export function makeApi(ad, geometry) {
     ad.dmAdd.forEach((d, i) => { if (d) L.push({ k: 'a' + i, t: d[0], x: d[1], y: d[2], r: d[3] }); });
     return L.filter(d => !onOpenLand(+d.x, +d.y));
   };
-  return { ad, geometry, lbl, areaOf, posOf, findId, dmList, rate: +ad.rate || RATE };
+  // Road names and other map texts: changed words (textOverrides) and pasted copies (extraTexts).
+  const textOf = (key, original) => { const v = ad.textOverrides?.[key]; return v != null && v !== '' ? String(v) : original; };
+  const xtList = () => Object.entries(ad.extraTexts || {}).filter(([, v]) => v).map(([k, v]) => ({ k, ...v }));
+  return { ad, geometry, lbl, areaOf, posOf, findId, dmList, textOf, xtList, rate: +ad.rate || RATE };
 }
 
 const clone = ad => JSON.parse(JSON.stringify(ad));
@@ -106,3 +109,50 @@ const baseKey = geometry => projectKey(geometry) + '-server-base';
 export const loadBase = geometry => { try { const o = JSON.parse(localStorage.getItem(baseKey(geometry)) || 'null'); return o && 'stamp' in o ? { data: Object.assign(AD0(), o.data || {}), stamp: o.stamp } : null; } catch (_) { return null; } };
 export const saveBase = (geometry, data, stamp) => { try { localStorage.setItem(baseKey(geometry), JSON.stringify({ data, stamp })); } catch (_) {} };
 export const backupLocal = (geometry, ad) => { try { localStorage.setItem(projectKey(geometry) + '-backup-' + Date.now(), JSON.stringify(ad)); } catch (_) {} };
+
+// ---- Copy / paste of map texts (road names, dimensions, labels) ----
+// Where a text sits and what it says, from its data-tk key.
+export function textSource(ax, key) {
+  const g = ax.geometry || {}, st = ax.ad.textStyles?.[key] || {};
+  let o = null;
+  if (key.startsWith('dm:')) { const d = ax.dmList().find(x => x.k === key.slice(3)); if (d) o = { t: String(d.t), x: +d.x, y: +d.y, r: +d.r || 0, kind: 'dm' }; }
+  else if (/^lb\d+$/.test(key)) { const d = (g.LB || [])[+key.slice(2)]; if (d) o = { t: ax.textOf(key, d[0]), x: d[1], y: d[2], r: d[3] || 0, cls: 'saraswathi-dimension' + (/ROAD/i.test(d[0]) ? ' road-name' : '') }; }
+  else if (/^rl\d+$/.test(key)) { const d = (g.roadLabels || [])[+key.slice(2)]; if (d) o = { t: ax.textOf(key, d.text), x: d.x, y: d.y, r: d.rotate || 0, cls: 'road-label' }; }
+  else if (/^dl\d+$/.test(key)) { const d = (g.dimensionLabels || [])[+key.slice(2)]; if (d) o = { t: ax.textOf(key, d.text), x: d.x, y: d.y, r: d.rotate || 0, cls: 'dimension-label' }; }
+  else if (key.startsWith('xt')) { const d = ax.ad.extraTexts?.[key]; if (d) o = { t: d.t, x: d.x, y: d.y, r: d.r || 0, cls: d.cls || 'road-label' }; }
+  if (!o) return null;
+  const { dx, dy, ...style } = st;
+  return { ...o, x: Math.round((o.x + (+dx || 0)) * 10) / 10, y: Math.round((o.y + (+dy || 0)) * 10) / 10, style };
+}
+export const copyableText = key => /^(dm:|lb\d|rl\d|dl\d|xt)/.test(key);
+// Paste copies a little down-right of the original. Returns [ad, new keys].
+export function pasteTexts(ad, clip, step = 1) {
+  const n = clone(ad); n.extraTexts = { ...(n.extraTexts || {}) }; n.textStyles = { ...(n.textStyles || {}) }; n.dmAdd = [...(n.dmAdd || [])];
+  const keys = [], off = 26 * step, stamp = Date.now().toString(36);
+  clip.forEach((c, i) => {
+    const x = Math.round((c.x + off) * 10) / 10, y = Math.round((c.y + off) * 10) / 10;
+    let key;
+    if (c.kind === 'dm') { n.dmAdd.push([c.t, x, y, c.r]); key = 'dm:a' + (n.dmAdd.length - 1); }
+    else { key = 'xt' + stamp + i; n.extraTexts[key] = { t: c.t, x, y, r: c.r, cls: c.cls }; }
+    if (c.style && Object.keys(c.style).length) n.textStyles[key] = { ...c.style }; else delete n.textStyles[key];
+    keys.push(key);
+  });
+  return [n, keys];
+}
+// Change the words of a map text.
+export function setTextWords(ad, ax, key, t) {
+  if (key.startsWith('dm:')) { const d = ax.dmList().find(x => x.k === key.slice(3)); return d ? setDm(ad, d.k, { t, x: d.x, y: d.y, r: d.r }) : ad; }
+  if (key.startsWith('xt')) { const cur = ad.extraTexts?.[key]; return cur ? { ...ad, extraTexts: { ...ad.extraTexts, [key]: { ...cur, t } } } : ad; }
+  const o = { ...(ad.textOverrides || {}) }; if (t === '' || t == null) delete o[key]; else o[key] = t;
+  return { ...ad, textOverrides: o };
+}
+// Remove pasted texts / added dimensions.
+export function deleteTexts(ad, keys) {
+  let n = clone(ad); n.extraTexts = { ...(n.extraTexts || {}) };
+  keys.forEach(k => {
+    if (k.startsWith('xt')) delete n.extraTexts[k];
+    else if (k.startsWith('dm:')) n = { ...delDm(n, k.slice(3)), extraTexts: n.extraTexts };
+    if (n.textStyles) delete n.textStyles[k];
+  });
+  return n;
+}

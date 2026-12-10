@@ -9,6 +9,7 @@ import { constrainMove, fxId, hasShadow, plotOfText, tStyle, tWrap } from './can
 
 // Editable text wrapper: move/rotate lives on the <g>, look lives on the <text>.
 // Optional text background (rect sized to the text) and text shadow (SVG drop shadow).
+const EMPTY = {};
 const ET = ({ k, s, cx, cy, children }) => {
   const rr = useRef(null), gr = useRef(null);
   const sh = hasShadow(s), bg = s && s.bgColor;
@@ -61,9 +62,11 @@ const Trees = memo(({ G }) => {
   }), [G]);
   return <><defs dangerouslySetInnerHTML={{ __html: TREE }} /><g className="trees">{uses}</g></>;
 });
-const Dims = memo(({ LB, ts = {} }) => LB.map(([s, x, y, r], i) => (
-  <ET key={i} k={'lb' + i} s={ts['lb' + i]} cx={x} cy={y}><text data-tk={'lb' + i} data-saraswathi-dimension={i} className={'saraswathi-dimension' + (/ROAD/i.test(s) ? ' road-name' : '')} style={tStyle(ts['lb' + i])} transform={`translate(${x} ${y}) rotate(${r}) translate(0 0)`}>{s}</text></ET>
+const Dims = memo(({ LB, ts = {}, ov = {} }) => LB.map(([s, x, y, r], i) => (
+  <ET key={i} k={'lb' + i} s={ts['lb' + i]} cx={x} cy={y}><text data-tk={'lb' + i} data-saraswathi-dimension={i} className={'saraswathi-dimension' + (/ROAD/i.test(s) ? ' road-name' : '')} style={tStyle(ts['lb' + i])} transform={`translate(${x} ${y}) rotate(${r}) translate(0 0)`}>{ov['lb' + i] || s}</text></ET>
 )));
+// Copies pasted in Admin studio (road names, labels).
+const ExtraTexts = memo(({ xt = {}, ts = {} }) => <g className="extra-texts">{Object.entries(xt).filter(([, v]) => v).map(([k, { t, x, y, r = 0, cls = 'road-label' }]) => <ET key={k} k={k} s={ts[k]} cx={x} cy={y}><text data-tk={k} className={cls} style={tStyle(ts[k])} transform={`translate(${x} ${y}) rotate(${r})`}>{t}</text></ET>)}</g>);
 
 // Uploaded / added plot dimensions are feet: show a ' after a plain number (12.20 -> 12.20').
 const dimText = d => { const t = String(d.t ?? '').trim(); return d.k[0] === 'a' && /^\d+(?:\.\d+)?$/.test(t) ? t + "'" : d.t; };
@@ -72,8 +75,8 @@ const Measures = memo(({ ax, selD, ts = {} }) => ax.dmList().map(d => (
 )));
 
 const PlotAreaLabels = memo(({ labels = [] }) => <g className="plot-area-labels">{labels.map(({ id, x, y, area, cents }) => <text key={id} x={x} y={y} className="plot-area-label">{area} Sq.ft. · {cents} cents</text>)}</g>);
-const RoadLabels = memo(({ labels = [], ts = {} }) => <g className="road-labels">{labels.map(({ text, x, y, rotate = 0 }, i) => <ET key={i} k={'rl' + i} s={ts['rl' + i]} cx={x} cy={y}><text data-tk={'rl' + i} x={x} y={y} transform={`rotate(${rotate} ${x} ${y})`} className="road-label" style={tStyle(ts['rl' + i])}>{text}</text></ET>)}</g>);
-const DimensionLabels = memo(({ labels = [], ts = {} }) => <g className="dimension-labels">{labels.map(({ text, x, y, rotate = 0 }, i) => <ET key={i} k={'dl' + i} s={ts['dl' + i]} cx={x} cy={y}><text data-tk={'dl' + i} x={x} y={y} transform={`rotate(${rotate} ${x} ${y})`} className="dimension-label" style={tStyle(ts['dl' + i])}>{text}</text></ET>)}</g>);
+const RoadLabels = memo(({ labels = [], ts = {}, ov = {} }) => <g className="road-labels">{labels.map(({ text, x, y, rotate = 0 }, i) => <ET key={i} k={'rl' + i} s={ts['rl' + i]} cx={x} cy={y}><text data-tk={'rl' + i} x={x} y={y} transform={`rotate(${rotate} ${x} ${y})`} className="road-label" style={tStyle(ts['rl' + i])}>{ov['rl' + i] || text}</text></ET>)}</g>);
+const DimensionLabels = memo(({ labels = [], ts = {}, ov = {} }) => <g className="dimension-labels">{labels.map(({ text, x, y, rotate = 0 }, i) => <ET key={i} k={'dl' + i} s={ts['dl' + i]} cx={x} cy={y}><text data-tk={'dl' + i} x={x} y={y} transform={`rotate(${rotate} ${x} ${y})`} className="dimension-label" style={tStyle(ts['dl' + i])}>{ov['dl' + i] || text}</text></ET>)}</g>);
 
 const Plots = memo(({ P, status, filt, sel, ax, colors = {} }) => (
   <>
@@ -362,7 +365,7 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
       </div>
       <div id="stage" ref={stageRef} style={{ width: geometry?.canvasWidth || 4400, height: geometry?.canvasHeight || 3400 }}>
         <svg id="ov" ref={ovRef} className={[geometry?.compact ? "saraswathi-map" : "", geometry?.compact && geometry?.mapClass ? geometry.mapClass : "", dimsHidden ? "dims-off" : "", geometry?.compact && geometry?.textScale ? "created-map" : "", geometry?.plainDims ? "plain-dims" : ""].filter(Boolean).join(" ") || undefined} style={{ ...(geometry?.compact && geometry?.textScale ? { "--mk": geometry.textScale } : {}), width: !!geometry?.compact ? bounds.width : (geometry?.canvasWidth || 4400), height: !!geometry?.compact ? bounds.height : (geometry?.canvasHeight || 3400) }} viewBox={!!geometry?.compact ? `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}` : `0 0 ${geometry?.canvasWidth || 4400} ${geometry?.canvasHeight || 3400}`}>
-          <Ground G={G} colors={ax.ad.mapColors || {}} fills={ax.ad.shapeFills || {}} />{geometry?.cars && <Cars lines={geometry.cars} scale={geometry.carScale || 1} />}<Plots P={P} status={status} filt={filt} sel={sel} ax={ax} colors={ax.ad.colors || {}} /><RoadLabels labels={roadLabels} ts={ax.ad.textStyles || {}} /><DimensionLabels labels={dimensionLabels} ts={ax.ad.textStyles || {}} />{admin && <EnquiryPins P={P} enquiries={adminEnquiries} ax={ax} />}{(!geometry?.compact || geometry?.showTrees) && <Trees G={G} />}<PlotNumbers P={P} status={status} filt={filt} ax={ax} ts={ax.ad.textStyles || {}} /><Measures ax={ax} selD={selD} ts={ax.ad.textStyles || {}} />{!geometry?.compact && <Dims LB={LB} ts={ax.ad.textStyles || {}} />}{!geometry?.compact && <image href="/mary-ann-plotmap-logo.png" x="470" y="440" width="600" height="451.7" preserveAspectRatio="xMidYMid meet" opacity="0.88" pointerEvents="none" />}
+          <Ground G={G} colors={ax.ad.mapColors || {}} fills={ax.ad.shapeFills || {}} />{geometry?.cars && <Cars lines={geometry.cars} scale={geometry.carScale || 1} />}<Plots P={P} status={status} filt={filt} sel={sel} ax={ax} colors={ax.ad.colors || {}} /><RoadLabels labels={roadLabels} ts={ax.ad.textStyles || {}} ov={ax.ad.textOverrides || EMPTY} /><DimensionLabels labels={dimensionLabels} ts={ax.ad.textStyles || {}} ov={ax.ad.textOverrides || EMPTY} /><ExtraTexts xt={ax.ad.extraTexts || EMPTY} ts={ax.ad.textStyles || {}} />{admin && <EnquiryPins P={P} enquiries={adminEnquiries} ax={ax} />}{(!geometry?.compact || geometry?.showTrees) && <Trees G={G} />}<PlotNumbers P={P} status={status} filt={filt} ax={ax} ts={ax.ad.textStyles || {}} /><Measures ax={ax} selD={selD} ts={ax.ad.textStyles || {}} />{!geometry?.compact && <Dims LB={LB} ts={ax.ad.textStyles || {}} ov={ax.ad.textOverrides || EMPTY} />}{!geometry?.compact && <image href="/mary-ann-plotmap-logo.png" x="470" y="440" width="600" height="451.7" preserveAspectRatio="xMidYMid meet" opacity="0.88" pointerEvents="none" />}
           {brandBand > 0 && <g className="map-brand" pointerEvents="none">
             <image href="/mary-ann-plotmap-logo.png" x={layoutBounds.x + brandBand * 0.05} y={bounds.y + brandBand * 0.04} width={brandBand * 0.92} height={brandBand * 0.92} preserveAspectRatio="xMidYMid meet" opacity="0.92"><title>Mary Ann Elite Properties</title></image>
             <g className="map-compass" transform={`translate(${layoutBounds.x + layoutBounds.width - brandBand * 0.95} ${bounds.y + brandBand * 0.02}) scale(${brandBand * 0.0092})`} aria-label="North compass">
@@ -402,7 +405,7 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
         <button id="zo" aria-label="Zoom out" onClick={() => center(1 / 1.5)}>&minus;</button>
         <button id="zf" aria-label="Fit to screen" style={{ fontSize: 13 }} onClick={() => view.current.fit(true)}>Fit</button>
       </div>
-      {admin && <CanvasEditor cv={cv} ax={ax} setAd={setAd} vpRef={vpRef} ovRef={ovRef} onClose={() => setCv && setCv(null)} />}
+      {admin && <CanvasEditor cv={cv} ax={ax} setAd={setAd} vpRef={vpRef} ovRef={ovRef} onClose={() => setCv && setCv(null)} onSelect={setCv} />}
       {admin && history && <div className="cv-hist fl" role="group" aria-label="Edit history">
         <button type="button" disabled={!history.canUndo} onClick={history.undo} aria-label="Undo (Ctrl+Z)">↶ Undo</button>
         <button type="button" disabled={!history.canRedo} onClick={history.redo} aria-label="Redo (Ctrl+Y)">↷ Redo</button>

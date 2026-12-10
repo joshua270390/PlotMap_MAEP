@@ -279,7 +279,7 @@ function DmEditor({ k, ax, setAd, onGone }) {
   );
 }
 
-export default function AdminPanel({ panel, setPanel, ax, setAd, sel, selD, cv, addMode, setAddMode, clearSel, status, setStatus, onAdminAuth, onAdminExit, initialAdminPin = '', employeeSession = false, employeeToken = '', allGeometries = null }) {
+export default function AdminPanel({ panel, setPanel, ax, setAd, sel, selD, setCv, cv, addMode, setAddMode, clearSel, status, setStatus, onAdminAuth, onAdminExit, initialAdminPin = '', employeeSession = false, employeeToken = '', allGeometries = null }) {
   const geometry = ax.geometry;
   const custFile = useRef(null);
   const [custBusy, setCustBusy] = useState(false), [custNote, setCustNote] = useState(null);
@@ -524,6 +524,15 @@ export default function AdminPanel({ panel, setPanel, ax, setAd, sel, selD, cv, 
               <button className="tool" type="button" aria-pressed={addMode} onClick={() => { clearSel(); setAddMode(!addMode); }}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Add dimension label
               </button>
+              {setCv && <div className="selall">
+                <p className="hint" style={{ margin: 0 }}>Change size / font / colour of many texts at once:</p>
+                {[['numbers', 'Select all plot numbers'], ['dims', 'Select all dimensions'], ['roads', 'Select all road names']].map(([g, l]) => {
+                  const keys = textGroup(ax, g);
+                  return <button key={g} className="tool" type="button" disabled={!keys.length} onClick={() => { clearSel(); const its = keys.map(k => ({ kind: 'text', key: k })); setCv({ ...its[its.length - 1], items: its }); }}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16" /></svg>{l} ({keys.length})
+                  </button>;
+                })}
+              </div>}
               <label style={{ margin: 0 }}><span>Rate (&#8377; per sq.ft.)</span>
                 <div className="pre"><em>&#8377;</em><input type="number" min="0" step="any" placeholder="0" value={rate} onChange={e => setRate(e.target.value)}
                   onBlur={() => setAd(ad => ({ ...ad, rate: Math.max(0, num(rate) || 0) }))} /></div>
@@ -593,4 +602,22 @@ export default function AdminPanel({ panel, setPanel, ax, setAd, sel, selD, cv, 
     </div>, document.body)}
     </>
   );
+}
+
+// Keys of every text in a group, for "Select all …" (every project).
+function textGroup(ax, g) {
+  const geo = ax.geometry || {}, xt = Object.entries(ax.ad.extraTexts || {}).filter(([, v]) => v);
+  if (g === 'numbers') return (geo.P || []).map(p => 'n' + p[0]);
+  const isRoadText = t => /ROAD|RD\b|STREET|ST\b/i.test(String(t || ''));
+  const lb = !geo.compact ? (geo.LB || []).map((d, i) => [d[0], 'lb' + i]) : [];
+  if (g === 'dims') return [
+    ...ax.dmList().filter(d => !isRoadText(d.t)).map(d => 'dm:' + d.k),
+    ...(geo.dimensionLabels || []).map((d, i) => 'dl' + i),
+    ...lb.filter(([t]) => !isRoadText(t)).map(([, k]) => k),
+    ...xt.filter(([, v]) => /dm|dimension/.test(v.cls || '') && !isRoadText(v.t)).map(([k]) => k)];
+  return [
+    ...(geo.roadLabels || []).map((d, i) => 'rl' + i),
+    ...lb.filter(([t]) => isRoadText(t)).map(([, k]) => k),
+    ...ax.dmList().filter(d => isRoadText(d.t)).map(d => 'dm:' + d.k),
+    ...xt.filter(([, v]) => isRoadText(v.t) || /road/.test(v.cls || '')).map(([k]) => k)];
 }

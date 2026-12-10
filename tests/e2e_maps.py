@@ -147,6 +147,20 @@ with sync_playwright() as p:
             text_tools_check(pg, m, '#ov text.road-name' if m == 'velavan_nagar' else '#ov text.road-label')
         check(not errors, f'{m}: no page errors {errors[:1]}')
         pg.close()
+    # 4: Employee studio gets the same text tools
+    pg = browser.new_page(viewport={'width': 1366, 'height': 800})
+    errors = []
+    pg.on('pageerror', lambda e: errors.append(str(e)))
+    pg.add_init_script("sessionStorage.setItem('maep_employee_token', 'emp-test-token')")
+    pg.route('**/*', route)
+    pg.goto(BASE + '/velavan_nagar/layout')
+    pg.wait_for_timeout(3000)
+    pg.get_by_role('button', name='Employee Edit').click()
+    pg.wait_for_timeout(1200)
+    check(pg.get_by_text('Employee studio').count() > 0, 'employee: Employee studio opens')
+    text_tools_check(pg, 'employee velavan_nagar', '#ov text.road-name')
+    check(not errors, f'employee: no page errors {errors[:1]}')
+    pg.close()
     browser.close()
 
 print(f'\n{len(failures)} failed' if failures else '\nAll map checks passed')

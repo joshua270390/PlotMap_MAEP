@@ -8,7 +8,7 @@ Guards against the Elite Avenue problems coming back:
 The API is mocked, so no real data is read or changed.
 """
 import json
-import sys
+import re, sys
 from playwright.sync_api import sync_playwright
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:4173').rstrip('/')
@@ -83,6 +83,35 @@ def dimension_check(pg, name):
         dist = ((got[0] - pt['x']) ** 2 + (got[1] - pt['y']) ** 2) ** 0.5 if got else 1e9
         check(dist < 4, f'{name}: dimension label {k + 1} placed {dist:.0f}px from the click')
 
+
+def text_tools_check(pg, name, road_sel):
+    """Road name: change words, copy / paste / delete; dimension copy / paste; select all plot numbers -> one size."""
+    i = pg.evaluate("""s => [...document.querySelectorAll(s)].findIndex(e => { const r = e.getBoundingClientRect(); if (!(r.width > 8 && r.x > 380 && r.x < 1250 && r.y > 200 && r.y < 720)) return false; const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return top === e || e.contains(top); })""", road_sel)
+    if i < 0:
+        check(False, f'{name}: no road name visible'); return
+    c = pg.evaluate("""([s, i]) => { const r = [...document.querySelectorAll(s)][i].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }""", [road_sel, i])
+    pg.mouse.click(*c); pg.wait_for_timeout(400)
+    w = pg.locator('.cv-words')
+    check(w.count() == 1, f'{name}: road name shows a words box')
+    if w.count() != 1: return
+    w.fill(w.input_value() + ' X'); pg.wait_for_timeout(600)
+    txt = pg.evaluate("([s, i]) => [...document.querySelectorAll(s)][i].textContent", [road_sel, i])
+    check(txt.endswith(' X'), f'{name}: road name words changed ({txt})')
+    pg.evaluate('document.activeElement.blur()')
+    n0 = pg.locator('#ov [data-tk^="xt"]').count()
+    pg.keyboard.press('Control+c'); pg.keyboard.press('Control+v'); pg.wait_for_timeout(500)
+    check(pg.locator('#ov [data-tk^="xt"]').count() == n0 + 1 and pg.locator('#ov [data-tk^="xt"]').last.text_content() == txt, f'{name}: Ctrl+C / Ctrl+V pastes a copy of the road name')
+    pg.keyboard.press('Control+z'); pg.wait_for_timeout(300)
+    check(pg.locator('#ov [data-tk^="xt"]').count() == n0, f'{name}: undo removes the pasted road name')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    b = pg.get_by_role('button', name=re.compile('Select all plot numbers'))
+    b.click(); pg.wait_for_timeout(400)
+    pg.locator('.cv-bar .cv-num').fill('29'); pg.wait_for_timeout(500)
+    total = pg.locator('#ov text.n[data-tk]').count()
+    got = pg.evaluate("() => [...document.querySelectorAll('#ov text.n[data-tk]')].filter(e => e.style.fontSize === '29px').length")
+    check(total > 0 and got == total, f'{name}: select all plot numbers sets one font size ({got}/{total})')
+    pg.keyboard.press('Control+z'); pg.wait_for_timeout(300); pg.keyboard.press('Escape')
+
 with sync_playwright() as p:
     browser = p.chromium.launch()
     # 1 + 2: renumbered map
@@ -114,6 +143,8 @@ with sync_playwright() as p:
         pg.wait_for_timeout(3000)
         open_admin(pg)
         dimension_check(pg, m)
+        if m in ('velavan_nagar', 'grace_city'):
+            text_tools_check(pg, m, '#ov text.road-name' if m == 'velavan_nagar' else '#ov text.road-label')
         check(not errors, f'{m}: no page errors {errors[:1]}')
         pg.close()
     browser.close()

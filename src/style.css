@@ -1185,3 +1185,10 @@ svg.saraswathi-map.grace-map.created-map .dash { stroke-width: calc(3.5px * var(
 
 /* Maps that ask for plain dimension text (no outline around the figures). */
 svg.plain-dims text.dm, svg.plain-dims text.saraswathi-dimension { stroke: none !important; paint-order: normal; }
+
+/* Admin studio: words box, copy / paste note, select-all buttons */
+.cv-bar .cv-words{width:170px;height:30px;padding:0 9px;border:1px solid #d6dde8;border-radius:8px;font:600 13px/1 "Instrument Sans",system-ui,sans-serif;color:#1b2433;background:#f8fafc}
+.cv-bar .cv-words:focus{outline:none;border-color:#7aa0d6;background:#fff}
+.cv-note{position:absolute;left:8px;top:calc(100% + 6px);padding:6px 10px;border-radius:8px;background:#183a61;color:#fff;font:600 12px/1.3 "Instrument Sans",system-ui,sans-serif;white-space:nowrap;box-shadow:0 6px 16px rgba(16,24,40,.2)}
+.selall{display:grid;grid-template-columns:1fr;gap:6px;margin-top:2px}
+.selall .tool{justify-content:flex-start}

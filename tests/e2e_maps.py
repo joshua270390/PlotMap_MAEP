@@ -112,6 +112,43 @@ def text_tools_check(pg, name, road_sel):
     check(total > 0 and got == total, f'{name}: select all plot numbers sets one font size ({got}/{total})')
     pg.keyboard.press('Control+z'); pg.wait_for_timeout(300); pg.keyboard.press('Escape')
 
+
+def shape_tools_check(pg, name):
+    """Boundaries & roads: drag a plot corner (undo restores), widen a road, draw a new plot."""
+    pg.get_by_role('button', name='Edit boundaries & roads').click(); pg.wait_for_timeout(300)
+    find = """s => { for (const e of document.querySelectorAll(s)) { const r = e.getBoundingClientRect(); if (r.width < 12) continue; for (const [fx, fy] of [[.5, .5], [.3, .3], [.7, .7], [.3, .7], [.7, .3]]) { const cx = r.x + r.width * fx, cy = r.y + r.height * fy; if (cx < 380 || cx > 1250 || cy < 180 || cy > 740) continue; const t = document.elementFromPoint(cx, cy); if (t && (t === e || e.contains(t))) return [cx, cy, e.dataset.id || e.dataset.sk]; } } return null; }"""
+    c = pg.evaluate(find, '#ov path[data-id]')
+    if not c:
+        check(False, f'{name}: no plot to edit'); return
+    pg.mouse.click(c[0], c[1]); pg.wait_for_timeout(300)
+    d0 = pg.locator(f'#ov path[data-id="{c[2]}"]').get_attribute('d')
+    k = pg.evaluate("() => { for (const c of document.querySelectorAll('.sh-corner')) { const r = c.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; if (x > 380 && x < 1250 && y > 150 && y < 760 && document.elementFromPoint(x, y) === c) return [x, y]; } return null; }")
+    if not k:
+        check(False, f'{name}: no corner handle visible'); return
+    pg.mouse.move(*k); pg.mouse.down()
+    for i in range(1, 7): pg.mouse.move(k[0] + 3 * i, k[1] + 2 * i)
+    pg.mouse.up(); pg.wait_for_timeout(300)
+    check(pg.locator(f'#ov path[data-id="{c[2]}"]').get_attribute('d') != d0, f'{name}: dragging a corner changes plot {c[2]} boundary')
+    pg.keyboard.press('Control+z'); pg.wait_for_timeout(300)
+    check(pg.locator(f'#ov path[data-id="{c[2]}"]').get_attribute('d') == d0, f'{name}: undo restores the boundary')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    r = pg.evaluate(find, '#ov path.rd[data-sk^="rd"]')
+    if r:
+        pg.mouse.click(r[0], r[1]); pg.wait_for_timeout(300)
+        w = pg.locator('.shape-w input')
+        if w.count():
+            w0 = float(w.input_value() or 0); w.fill(str(int(w0 + 20))); pg.locator('.shape-w button').click(); pg.wait_for_timeout(300)
+            check(abs(float(pg.locator('.shape-w input').input_value()) - (w0 + 20)) <= 1, f'{name}: road width set ({w0} -> {pg.locator(".shape-w input").input_value()})')
+            pg.keyboard.press('Control+z'); pg.wait_for_timeout(200)
+    pg.get_by_role('button', name='＋ New plot').click(); pg.wait_for_timeout(200)
+    n0 = pg.locator('#ov path[data-id]').count()
+    for (x, y) in [(600, 300), (660, 300), (660, 350), (600, 350)]: pg.mouse.click(x, y); pg.wait_for_timeout(100)
+    pg.keyboard.press('Enter'); pg.wait_for_timeout(400)
+    check(pg.locator('#ov path[data-id]').count() == n0 + 1, f'{name}: a new plot can be drawn')
+    pg.keyboard.press('Control+z'); pg.wait_for_timeout(300)
+    check(pg.locator('#ov path[data-id]').count() == n0, f'{name}: undo removes the drawn plot')
+    pg.get_by_role('button', name='Close boundary & road tools').click(); pg.wait_for_timeout(200)
+
 with sync_playwright() as p:
     browser = p.chromium.launch()
     # 1 + 2: renumbered map
@@ -143,6 +180,7 @@ with sync_playwright() as p:
         pg.wait_for_timeout(3000)
         open_admin(pg)
         dimension_check(pg, m)
+        shape_tools_check(pg, m)
         if m in ('velavan_nagar', 'grace_city'):
             text_tools_check(pg, m, '#ov text.road-name' if m == 'velavan_nagar' else '#ov text.road-label')
         check(not errors, f'{m}: no page errors {errors[:1]}')

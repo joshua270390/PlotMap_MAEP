@@ -5,6 +5,7 @@ import { P as V_P, G as V_G, LB as V_LB } from './data.js';
 import { COMPANY, LAYOUT, PROJECT } from './config.js';
 import { NAMES, PM, cents, inr } from './plots.js';
 import CanvasEditor from './CanvasEditor.jsx';
+import ShapeEditor from './ShapeEditor.jsx';
 import { constrainMove, fxId, hasShadow, plotOfText, tStyle, tWrap } from './canvasStyle.js';
 
 // Editable text wrapper: move/rotate lives on the <g>, look lives on the <text>.
@@ -52,7 +53,9 @@ const Ground = memo(({ colors = {}, fills = {}, G }) => (
     {G.base.map((d, i) => <path key={'b' + i} d={d} data-sk={'rd' + i} className="rd" style={fillOf(fills['rd' + i] || colors.road)} />)}
     {G.park.map((d, i) => <path key={'p' + i} d={d} data-sk={'pk' + i} className="pk" style={fillOf(fills['pk' + i] || colors.soil)} />)}
     {G.misc.map((d, i) => <path key={'m' + i} d={d} data-sk={'ms' + i} className="ms" style={fillOf(fills['ms' + i])} />)}
+    {(G.newRoads || []).map((d, i) => <path key={'nr' + i} d={d} data-sk={G.newRoadKeys[i]} className="rd" style={fillOf(fills[G.newRoadKeys[i].split(':').slice(0, 2).join(':')] || colors.road)} />)}
     {G.dash.map((d, i) => <path key={'d' + i} d={d} className="dash" />)}
+    {(G.newRoadDash || []).map((d, i) => <path key={'nd' + i} d={d} className="dash" />)}
   </>
 ));
 const Trees = memo(({ G }) => {
@@ -157,7 +160,7 @@ const Tooltip = forwardRef(({ status, vpRef, ax, details = {} }, ref) => {
   );
 });
 
-const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectName, layoutName, status, details = {}, filt, setFilt, sel, selD, setSel, onTap, ax, admin, addMode, adminEnquiries = [], cv = null, setCv, setAd, history, onOpen3D, children }, ref) {
+const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectName, layoutName, status, details = {}, filt, setFilt, sel, selD, setSel, onTap, ax, admin, addMode, adminEnquiries = [], cv = null, setCv, setAd, history, onOpen3D, shape = null, shapeActions, children }, ref) {
   const dimsKey = 'plotmap-dims-hidden:' + (geometry?.key || 'velavan_nagar');
   const [dimsHidden, setDimsHidden] = useState(() => { try { return window.localStorage.getItem(dimsKey) === '1'; } catch { return false; } });
   const toggleDims = () => setDimsHidden(v => { const n = !v; try { window.localStorage.setItem(dimsKey, n ? '1' : '0'); } catch { /* storage off */ } return n; });
@@ -209,7 +212,7 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
     };
     v.fit(false);
 
-    const skip = '.zoom,.top,.legend,.apn,#admbtn,.cv-ui,.cv-hist,.btn-3d,.btn-dims';
+    const skip = '.zoom,.top,.legend,.apn,#admbtn,.cv-ui,.cv-hist,.btn-3d,.btn-dims,.sh-ui';
     const ptr = new Map(); let moved = 0, tgt = null, tgtD = null, tgtT = null, tgtS = null, drag = null, pd = 0;
     const onWheel = e => {
       if (e.target.closest(skip)) return;
@@ -289,6 +292,7 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
   }, []);
 
   useEffect(() => { ovRef.current.classList.toggle('adm', !!admin); }, [admin]);
+  useEffect(() => { vpRef.current.classList.toggle('shape-on', !!shape); vpRef.current.classList.toggle('shape-draw', !!shape && shape.mode !== 'edit'); }, [shape]);
   useEffect(() => { vpRef.current.classList.toggle('addm', !!addMode); }, [addMode]);
   useEffect(() => {
     if (!searchOpen) return;
@@ -366,6 +370,7 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
       <div id="stage" ref={stageRef} style={{ width: geometry?.canvasWidth || 4400, height: geometry?.canvasHeight || 3400 }}>
         <svg id="ov" ref={ovRef} className={[geometry?.compact ? "saraswathi-map" : "", geometry?.compact && geometry?.mapClass ? geometry.mapClass : "", dimsHidden ? "dims-off" : "", geometry?.compact && geometry?.textScale ? "created-map" : "", geometry?.plainDims ? "plain-dims" : ""].filter(Boolean).join(" ") || undefined} style={{ ...(geometry?.compact && geometry?.textScale ? { "--mk": geometry.textScale } : {}), width: !!geometry?.compact ? bounds.width : (geometry?.canvasWidth || 4400), height: !!geometry?.compact ? bounds.height : (geometry?.canvasHeight || 3400) }} viewBox={!!geometry?.compact ? `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}` : `0 0 ${geometry?.canvasWidth || 4400} ${geometry?.canvasHeight || 3400}`}>
           <Ground G={G} colors={ax.ad.mapColors || {}} fills={ax.ad.shapeFills || {}} />{geometry?.cars && <Cars lines={geometry.cars} scale={geometry.carScale || 1} />}<Plots P={P} status={status} filt={filt} sel={sel} ax={ax} colors={ax.ad.colors || {}} /><RoadLabels labels={roadLabels} ts={ax.ad.textStyles || {}} ov={ax.ad.textOverrides || EMPTY} /><DimensionLabels labels={dimensionLabels} ts={ax.ad.textStyles || {}} ov={ax.ad.textOverrides || EMPTY} /><ExtraTexts xt={ax.ad.extraTexts || EMPTY} ts={ax.ad.textStyles || {}} />{admin && <EnquiryPins P={P} enquiries={adminEnquiries} ax={ax} />}{(!geometry?.compact || geometry?.showTrees) && <Trees G={G} />}<PlotNumbers P={P} status={status} filt={filt} ax={ax} ts={ax.ad.textStyles || {}} /><Measures ax={ax} selD={selD} ts={ax.ad.textStyles || {}} />{!geometry?.compact && <Dims LB={LB} ts={ax.ad.textStyles || {}} ov={ax.ad.textOverrides || EMPTY} />}{!geometry?.compact && <image href="/mary-ann-plotmap-logo.png" x="470" y="440" width="600" height="451.7" preserveAspectRatio="xMidYMid meet" opacity="0.88" pointerEvents="none" />}
+          {admin && shape && <ShapeEditor shape={shape} geometry={geometry} ad={ax.ad} ovRef={ovRef} actions={shapeActions} />}
           {brandBand > 0 && <g className="map-brand" pointerEvents="none">
             <image href="/mary-ann-plotmap-logo.png" x={layoutBounds.x + brandBand * 0.05} y={bounds.y + brandBand * 0.04} width={brandBand * 0.92} height={brandBand * 0.92} preserveAspectRatio="xMidYMid meet" opacity="0.92"><title>Mary Ann Elite Properties</title></image>
             <g className="map-compass" transform={`translate(${layoutBounds.x + layoutBounds.width - brandBand * 0.95} ${bounds.y + brandBand * 0.02}) scale(${brandBand * 0.0092})`} aria-label="North compass">

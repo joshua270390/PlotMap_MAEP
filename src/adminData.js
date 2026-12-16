@@ -88,7 +88,7 @@ export async function pushServerAd(ad, geometry, auth, base) {
   const headers = { 'Content-Type': 'application/json' };
   if (auth.employeeToken) headers['x-employee-token'] = auth.employeeToken; else headers['x-admin-pin'] = auth.adminPin;
   try {
-    const r = await fetch('/api/map-edits', { method: 'PUT', headers, cache: 'no-store', body: JSON.stringify({ project: serverKey(geometry), data: ad, base: base ?? null }) });
+    const r = await fetch('/api/map-edits', { method: 'PUT', headers, cache: 'no-store', body: JSON.stringify({ project: serverKey(geometry), project_id: geometry?.projectId ?? null, data: ad, base: base ?? null }) });
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.ok) return { ok: true, updatedAt: j.updated_at };
     return { ok: false, status: r.status, code: j.code || '', error: j.error || 'Could not save map changes.' };

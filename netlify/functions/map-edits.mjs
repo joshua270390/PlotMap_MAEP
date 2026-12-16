@@ -24,6 +24,23 @@ async function db(c, table, method, query = "", body, prefer) {
   } catch (e) { return { ok: false, status: 0, error: e?.message || "Network error" }; }
 }
 const validKey = k => /^[a-z0-9_-]{1,60}$/.test(k);
+// Plots drawn in the studio (data.newPlots) get an inventory row, so they can be reserved / booked / sold.
+async function ensureNewPlotRows(c, projectId, data) {
+  const ids = Object.keys(data?.newPlots || {}).filter(k => /^\d{1,6}$/.test(k));
+  const pid = Number(projectId);
+  if (!ids.length || !Number.isInteger(pid) || pid <= 0) return;
+  const plots = process.env.PLOTS_TABLE || "plots";
+  const have = await db(c, plots, "GET", new URLSearchParams({ select: "plot_number", project_id: "eq." + pid, plot_number: "in.(" + ids.map(i => '"' + i + '"').join(",") + ")" }).toString());
+  if (!have.ok) { console.error("[map-edits] plot rows read failed:", have.status, have.error); return; }
+  const got = new Set((have.data || []).map(r => String(r.plot_number)));
+  const rows = ids.filter(i => !got.has(i)).map(i => {
+    const a = Number(data.area?.[i] ?? data.newPlots[i]?.area);
+    return { project_id: pid, plot_number: i, area_sqft: Number.isFinite(a) && a > 0 && a <= 10000000 ? Math.round(a) : 1200, status: "Available" };
+  });
+  if (!rows.length) return;
+  const w = await db(c, plots, "POST", "", rows, "return=minimal");
+  if (!w.ok) console.error("[map-edits] plot rows insert failed:", w.status, w.error);
+}
 
 export default async function handler(request) {
   const c = cfg();
@@ -67,12 +84,13 @@ export default async function handler(request) {
   if (!("base" in body)) {
     // Old clients: plain overwrite.
     const w = await db(c, c.table, "POST", "on_conflict=project_key", row, "resolution=merge-duplicates,return=minimal");
+    if (w.ok) await ensureNewPlotRows(c, body.project_id, body.data);
     return w.ok ? json({ ok: true, updated_at }) : failed(w);
   }
   if (body.base == null) {
     // First save for this project: insert only if nobody created it meanwhile.
     const w = await db(c, c.table, "POST", "", row, "return=minimal");
-    if (w.ok) return json({ ok: true, updated_at });
+    if (w.ok) { await ensureNewPlotRows(c, body.project_id, body.data); return json({ ok: true, updated_at }); }
     return w.status === 409 ? conflict() : failed(w);
   }
   const baseTime = Date.parse(String(body.base));
@@ -82,5 +100,6 @@ export default async function handler(request) {
   const w = await db(c, c.table, "PATCH", q, { data: body.data, updated_at, updated_by: who }, "return=representation");
   if (!w.ok) return failed(w);
   if (!w.data?.length) return conflict();
+  await ensureNewPlotRows(c, body.project_id, body.data);
   return json({ ok: true, updated_at: w.data[0].updated_at || updated_at });
 }

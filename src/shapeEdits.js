@@ -1,0 +1,133 @@
+// Shape edits made in Admin / Employee studio: plot boundaries, roads, new plots and new roads.
+// Saved inside the shared map edits (ad), so they work for every project and sync like other edits.
+//   ad.plotPts  { [plotId]: "x,y x,y …" }      changed boundary of a plot
+//   ad.newPlots { [plotId]: { pts, area } }     plots drawn in the studio
+//   ad.roadPts  { ['rd' + i]: "x,y x,y …" | "" } changed road shape ("" = road removed)
+//   ad.newRoads { [key]: { line: [[x,y]…], w } } roads drawn in the studio (centre line + width)
+
+export const parsePts = s => String(s || '').trim().split(/\s+/).filter(Boolean).map(p => p.split(',').map(Number)).filter(p => p.length === 2 && p.every(Number.isFinite));
+const r1 = n => Math.round(n * 10) / 10;
+export const ptsStr = pts => pts.map(([x, y]) => r1(x) + ',' + r1(y)).join(' ');
+const pathOf = pts => 'M' + pts.map(([x, y]) => r1(x) + ',' + r1(y)).join('L') + 'Z';
+
+// A road path that is one simple outline of straight lines (M … L … Z) can be edited point by point.
+export function pathToPts(d) {
+  const s = String(d || '').trim();
+  if (!/^M[^MmCcQqAaSsTtHhVv]*Z?$/i.test(s) || /[a-y]/.test(s.replace(/[eE]/g, ''))) return null;
+  const n = (s.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/gi) || []).map(Number);
+  if (n.length < 6 || n.length % 2) return null;
+  const pts = []; for (let i = 0; i < n.length; i += 2) pts.push([n[i], n[i + 1]]);
+  return pts.length <= 80 ? pts : null;
+}
+
+export function polyArea(pts) { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]); return Math.abs(a / 2); }
+// Where the plot number sits: centre of the outline.
+export function centroid(pts) {
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const f = pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1];
+    a += f; cx += (pts[j][0] + pts[i][0]) * f; cy += (pts[j][1] + pts[i][1]) * f;
+  }
+  if (Math.abs(a) < 1e-6) { const n = pts.length || 1; return [pts.reduce((s, p) => s + p[0], 0) / n, pts.reduce((s, p) => s + p[1], 0) / n]; }
+  return [cx / (3 * a), cy / (3 * a)];
+}
+
+// A drawn road: one straight strip per piece of the centre line, a little longer so turns have no gaps.
+export function roadPieces(line, w) {
+  const out = [], h = Math.max(4, +w || 60) / 2;
+  for (let i = 0; i < line.length - 1; i++) {
+    const [ax, ay] = line[i], [bx, by] = line[i + 1], len = Math.hypot(bx - ax, by - ay); if (len < 1) continue;
+    const ux = (bx - ax) / len, uy = (by - ay) / len, nx = -uy * h, ny = ux * h;
+    const ex = i > 0 ? ux * h : 0, ey = i > 0 ? uy * h : 0, fx = i < line.length - 2 ? ux * h : 0, fy = i < line.length - 2 ? uy * h : 0;
+    out.push([[ax - ex + nx, ay - ey + ny], [bx + fx + nx, by + fy + ny], [bx + fx - nx, by + fy - ny], [ax - ex - nx, ay - ey - ny]]);
+  }
+  return out;
+}
+
+// Straight 4-corner road: its two short ends, width and centre line.
+export function quadInfo(pts) {
+  if (!pts || pts.length !== 4) return null;
+  const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const e01 = d(pts[0], pts[1]) + d(pts[2], pts[3]), e12 = d(pts[1], pts[2]) + d(pts[3], pts[0]);
+  // Short ends: (0-1, 2-3) or (1-2, 3-0)
+  const ends = e01 < e12 ? [[0, 1], [3, 2]] : [[1, 2], [0, 3]];
+  const mid = ([i, j]) => [(pts[i][0] + pts[j][0]) / 2, (pts[i][1] + pts[j][1]) / 2];
+  const a = mid(ends[0]), b = mid(ends[1]);
+  const width = (d(pts[ends[0][0]], pts[ends[0][1]]) + d(pts[ends[1][0]], pts[ends[1][1]])) / 2;
+  return { ends, a, b, width, length: d(a, b) };
+}
+// Same road with a new width (both sides move equally, the centre line stays).
+export function setQuadWidth(pts, width) {
+  const q = quadInfo(pts); if (!q || !(width > 0)) return pts;
+  const len = q.length || 1, ux = (q.b[0] - q.a[0]) / len, uy = (q.b[1] - q.a[1]) / len, nx = -uy * width / 2, ny = ux * width / 2;
+  const out = pts.map(p => [...p]);
+  [[q.ends[0], q.a], [q.ends[1], q.b]].forEach(([[i, j], m]) => {
+    // keep each corner on its own side of the centre line
+    const side = k => Math.sign((pts[k][0] - m[0]) * nx + (pts[k][1] - m[1]) * ny) || 1;
+    out[i] = [m[0] + nx * side(i), m[1] + ny * side(i)];
+    out[j] = [m[0] + nx * side(j), m[1] + ny * side(j)];
+  });
+  return out;
+}
+
+const numPairs = d => { const n = (String(d || '').match(/-?\d+(?:\.\d+)?/g) || []).map(Number); const o = []; for (let i = 0; i + 1 < n.length; i += 2) o.push([n[i], n[i + 1]]); return o; };
+const inPoly = (x, y, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+
+export const hasShapeEdits = ad => ['plotPts', 'newPlots', 'roadPts', 'newRoads'].some(k => ad?.[k] && Object.keys(ad[k]).length);
+export const nextPlotId = (geometry, ad) => Math.max(0, ...geometry.P.map(p => +p[0] || 0), ...Object.keys(ad?.newPlots || {}).map(Number).filter(Number.isFinite)) + 1;
+
+// The map as it should be drawn, with the studio's shape edits applied.
+export function applyShapes(geometry, ad) {
+  if (!geometry || !hasShapeEdits(ad)) return geometry;
+  const plotPts = ad.plotPts || {}, newPlots = ad.newPlots || {}, roadPts = ad.roadPts || {}, newRoads = ad.newRoads || {};
+  const P = geometry.P.map(row => {
+    const s = plotPts[row[0]]; if (!s) return row;
+    const pts = parsePts(s); if (pts.length < 3) return row;
+    const [cx, cy] = centroid(pts);
+    return [row[0], r1(cx), r1(cy), ptsStr(pts), ...row.slice(4)];
+  });
+  Object.entries(newPlots).forEach(([id, v]) => {
+    const pts = parsePts(plotPts[id] || v?.pts); if (!v || pts.length < 3) return;
+    const [cx, cy] = centroid(pts);
+    P.push([+id, r1(cx), r1(cy), ptsStr(pts), +v.area || 0, 0]);
+  });
+  const G0 = geometry.G || { base: [], park: [], misc: [], dash: [], trees: [] };
+  const dash = [...(G0.dash || [])];
+  const roadOrig = {};
+  const base = (G0.base || []).map((d, i) => {
+    const k = 'rd' + i; if (!(k in roadPts)) return d;
+    const pts = parsePts(roadPts[k]);
+    if (!pts.length) return 'M0,0Z';            // removed road
+    // A straight road keeps its centre dash in the middle of the new shape.
+    const orig = pathToPts(d), q = quadInfo(pts);
+    if (orig && q) {
+      const di = dash.findIndex(dd => { const dp = numPairs(dd); return dp.length >= 2 && dp.every(([x, y]) => inPoly(x, y, orig)); });
+      if (di >= 0) { const len = q.length || 1, ux = (q.b[0] - q.a[0]) / len, uy = (q.b[1] - q.a[1]) / len, inset = Math.min(q.width * 0.5, len * 0.1); dash[di] = `M${r1(q.a[0] + ux * inset)},${r1(q.a[1] + uy * inset)}L${r1(q.b[0] - ux * inset)},${r1(q.b[1] - uy * inset)}`; }
+    }
+    roadOrig[k] = true;
+    return pathOf(pts);
+  });
+  const newBase = [], newDash = [], newKeys = [];
+  Object.entries(newRoads).forEach(([k, v]) => {
+    const line = (v?.line || []).filter(p => Array.isArray(p) && p.length === 2); if (line.length < 2) return;
+    roadPieces(line, v.w).forEach((q, j) => { newBase.push(pathOf(q)); newKeys.push(j === 0 ? 'nr:' + k : 'nr:' + k + ':' + j); });
+    newDash.push('M' + line.map(([x, y]) => r1(x) + ',' + r1(y)).join('L'));
+  });
+  // The map frame stays the same (no jump); anything drawn outside it still shows (#ov overflow: visible).
+  return { ...geometry, P, G: { ...G0, base, dash, newRoads: newBase, newRoadDash: newDash, newRoadKeys: newKeys } };
+}
+
+// Every corner on the map (for snapping a dragged corner onto a neighbour's corner).
+export function allCorners(geometry, skip) {
+  const out = [];
+  geometry.P.forEach(p => { if (skip !== 'p' + p[0]) parsePts(p[3]).forEach(q => out.push(q)); });
+  (geometry.G?.base || []).forEach((d, i) => { if (skip !== 'rd' + i) (pathToPts(d) || []).forEach(q => out.push(q)); });
+  (geometry.G?.newRoads || []).forEach(d => (pathToPts(d) || []).forEach(q => out.push(q)));
+  return out;
+}
+
+// Sq.ft. per map unit², learnt from plots that already have an area (for a drawn or reshaped plot).
+export function areaScale(geometry, areaOf) {
+  const k = geometry.P.map(p => { const a = +areaOf(p[0]) || 0, g = polyArea(parsePts(p[3])); return a > 0 && g > 0 ? a / g : 0; }).filter(v => v > 0).sort((a, b) => a - b);
+  return k.length ? k[Math.floor(k.length / 2)] : 0;
+}

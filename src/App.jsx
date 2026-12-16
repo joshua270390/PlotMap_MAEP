@@ -16,6 +16,7 @@ import { P as SF_P, G as SF_G, LB as SF_LB, DM as SF_DM, bounds as SF_BOUNDS, pl
 import { P as GC_P, G as GC_G, LB as GC_LB, DM as GC_DM, bounds as GC_BOUNDS, plotAreaLabels as GC_PLOT_AREA_LABELS, roadLabels as GC_ROAD_LABELS, dimensionLabels as GC_DIMENSION_LABELS, plotLabels as GC_PLOT_LABELS, cars as GC_CARS } from './graceCityGeometry.js';
 import { MAP_DECOR } from './mapDecor.js';
 import { toStatus } from './plots.js';
+import { applyShapes, ptsStr, parsePts, nextPlotId, areaScale, polyArea, quadInfo, setQuadWidth, pathToPts } from './shapeEdits.js';
 import { addDm, loadAd, makeApi, saveAd, fetchServerAd, pushServerAd, reclaimAdmin, loadBase, saveBase, backupLocal, AD0 } from './adminData.js';
 import { diffAd, applyDiff, isEmptyDiff, hasEdits, sameDoc, sameStamp } from './mapSync.js';
 
@@ -77,9 +78,23 @@ function PlotMapApp({ geometry, backToProject = null }) {
   const [employeeToken, setEmployeeToken] = useState(() => window.sessionStorage.getItem('maep_employee_token') || '');
   const [adminAuthenticated, setAdminAuthenticated] = useState(false);
   const [addMode, setAddMode] = useState(false);
+  // Shape tools: mode 'edit' (drag corners of a plot / road), 'plot' or 'road' (drawing); sel = what is being edited.
+  const [shape, setShape] = useState(null);
+  const shapeRef = useRef(null);           // { mode, sel: {kind:'plot',id} | {kind:'road',key}, draft: [[x,y]…], roadW, snap }
   const [show3D, setShow3D] = useState(false);
   const mapRef = useRef(null);
-  const ax = useMemo(() => makeApi(ad, geometry), [ad, geometry]);
+  // The map as drawn: original layout + boundaries / roads changed in the studio.
+  const geoView = useMemo(() => applyShapes(geometry, ad), [geometry, ad.plotPts, ad.newPlots, ad.roadPts, ad.newRoads]); // eslint-disable-line react-hooks/exhaustive-deps
+  const viewP = useRef(geometry.P); viewP.current = geoView.P;
+  const ax = useMemo(() => makeApi(ad, geoView), [ad, geoView]);
+  // A plot can disappear (a drawn plot undone / deleted): never point the editors at it.
+  const plotIds = useMemo(() => new Set(geoView.P.map(p => p[0])), [geoView]);
+  const selLive = sel != null && plotIds.has(sel) ? sel : null;
+  useEffect(() => {
+    if (sel != null && !plotIds.has(sel)) setSel(null);
+    if (unit != null && !plotIds.has(unit)) setUnit(null);
+    setShape(s => (s?.sel?.kind === 'plot' && !plotIds.has(s.sel.id)) || (s?.sel?.kind === 'road' && s.sel.key.startsWith('nr:') && !ad.newRoads?.[s.sel.key.slice(3)]) ? { ...s, sel: null } : s);
+  }, [plotIds, ad.newRoads]); // eslint-disable-line react-hooks/exhaustive-deps
   const admin = panel === 'tools';
 
   useEffect(() => {
@@ -206,7 +221,7 @@ function PlotMapApp({ geometry, backToProject = null }) {
         if (stop || !j.ok) return;
         const m = {};
         // Inventory number first: on a renumbered map a plot's label can equal another plot's number.
-        P.forEach(([id]) => { const v = valueForPlot(j.plots, geometry, id); if (v) m[id] = toStatus(v); });
+        viewP.current.forEach(([id]) => { const v = valueForPlot(j.plots, geometry, id); if (v) m[id] = toStatus(v); });
         const key = JSON.stringify([m, j.details || {}]);
         if (key === plotsJson.current) return;      // nothing changed: skip re-render
         plotsJson.current = key;
@@ -282,22 +297,113 @@ function PlotMapApp({ geometry, backToProject = null }) {
     loadAdminEnquiries(adminPinValue);
   }, [loadAdminEnquiries]);
 
+  // ---- shape actions (boundaries, roads, new plots, new roads) ----
+  const shapePts = useCallback((g, sel0) => {
+    if (!sel0) return null;
+    if (sel0.kind === 'plot') { const row = g.P.find(p => p[0] === sel0.id); return row ? parsePts(row[3]) : null; }
+    if (sel0.key.startsWith('nr:')) return (ad.newRoads?.[sel0.key.slice(3)]?.line || null);
+    const i = +sel0.key.slice(2); return pathToPts(g.G.base[i]);
+  }, [ad.newRoads]);
+  const commitShape = useCallback((sel0, pts) => setAdH(a => {
+    if (sel0.kind === 'plot') {
+      if (a.newPlots?.[sel0.id]) return { ...a, newPlots: { ...a.newPlots, [sel0.id]: { ...a.newPlots[sel0.id], pts: ptsStr(pts) } } };
+      return { ...a, plotPts: { ...(a.plotPts || {}), [sel0.id]: ptsStr(pts) } };
+    }
+    if (sel0.key.startsWith('nr:')) { const k = sel0.key.slice(3); return { ...a, newRoads: { ...(a.newRoads || {}), [k]: { ...a.newRoads[k], line: pts.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]) } } }; }
+    return { ...a, roadPts: { ...(a.roadPts || {}), [sel0.key]: ptsStr(pts) } };
+  }), [setAdH]);
+  shapeRef.current = shape;
+  const shapeActions = useMemo(() => ({
+    start: mode => { clearSelRef.current(); setShape(s => ({ snap: true, roadW: s?.roadW || 0, ...(s || {}), mode, sel: null, draft: [] })); },
+    stop: () => setShape(null),
+    cancelDraw: () => setShape(s => s && ({ ...s, mode: 'edit', draft: [] })),
+    undoPoint: () => setShape(s => s && ({ ...s, draft: (s.draft || []).slice(0, -1) })),
+    setSnap: on => setShape(s => s && ({ ...s, snap: on })),
+    setRoadW: w => setShape(s => s && ({ ...s, roadW: w })),
+    finish: () => {
+      const s = shapeRef.current;
+      if (!s) return;
+      const d = (s.draft || []).filter((p, i, arr) => i === 0 || Math.hypot(p[0] - arr[i - 1][0], p[1] - arr[i - 1][1]) > 0.5);
+      if (s.mode === 'plot' && d.length >= 3) {
+        const id = nextPlotId(geometry, adRef.current);
+        const k = areaScale(geoView, ax.areaOf), area = k ? Math.round(polyArea(d) * k) : 0;
+        setAdH(a => ({ ...a, newPlots: { ...(a.newPlots || {}), [id]: { pts: ptsStr(d), area } }, area: area ? { ...(a.area || {}), [id]: area } : a.area }));
+        setSel(id);
+        setShape({ ...s, mode: 'edit', draft: [], sel: { kind: 'plot', id } });
+        return;
+      }
+      if (s.mode === 'road' && d.length >= 2) {
+        const key = 'r' + Date.now().toString(36);
+        const w = +s.roadW || typicalRoadW(geoView);
+        setAdH(a => ({ ...a, newRoads: { ...(a.newRoads || {}), [key]: { line: d, w } } }));
+        setShape({ ...s, mode: 'edit', draft: [], sel: { kind: 'road', key: 'nr:' + key } });
+      }
+    },
+    reset: sel0 => setAdH(a => {
+      if (sel0.kind === 'plot') { const o = { ...(a.plotPts || {}) }; delete o[sel0.id]; return { ...a, plotPts: o }; }
+      const o = { ...(a.roadPts || {}) }; delete o[sel0.key]; return { ...a, roadPts: o };
+    }),
+    remove: sel0 => {
+      setAdH(a => {
+        if (sel0.kind === 'plot') { const o = { ...(a.newPlots || {}) }; delete o[sel0.id]; const q = { ...(a.plotPts || {}) }; delete q[sel0.id]; return { ...a, newPlots: o, plotPts: q }; }
+        if (sel0.key.startsWith('nr:')) { const o = { ...(a.newRoads || {}) }; delete o[sel0.key.slice(3)]; return { ...a, newRoads: o }; }
+        return { ...a, roadPts: { ...(a.roadPts || {}), [sel0.key]: '' } };
+      });
+      setSel(null); setShape(s => s && ({ ...s, sel: null }));
+    },
+    setWidth: (sel0, w) => {
+      if (!(w > 0)) return;
+      if (sel0.key.startsWith('nr:')) { const k = sel0.key.slice(3); setAdH(a => ({ ...a, newRoads: { ...(a.newRoads || {}), [k]: { ...a.newRoads[k], w } } })); return; }
+      const pts = shapePts(geoView, sel0); if (pts && quadInfo(pts)) commitShape(sel0, setQuadWidth(pts, w));
+    },
+    commit: commitShape,
+  }), [geometry, geoView, ax, setAdH, commitShape, shapePts]);
+  const clearSelRef = useRef(null);
   const clearSel = useCallback(() => { setSel(null); setSelD(null); setAddMode(false); setCv(null); }, []);
+  clearSelRef.current = clearSel;
+  useEffect(() => { if (!admin) setShape(null); }, [admin]);
   const closeUnit = useCallback(() => { setUnit(null); setSel(null); }, []);
   useEffect(() => {
     const onKey = e => {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
       if (admin && !typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (admin && !typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+      if (admin && shape && !typing) {
+        if ((shape.mode === 'plot' || shape.mode === 'road') && e.key === 'Enter') { e.preventDefault(); shapeActions.finish(); return; }
+        if (e.key === 'Escape') { e.preventDefault(); if (shape.mode !== 'edit') shapeActions.cancelDraw(); else if (shape.sel) { setSel(null); setShape(s => ({ ...s, sel: null })); } else setShape(null); return; }
+        if ((shape.mode === 'plot' || shape.mode === 'road') && e.key === 'Backspace') { e.preventDefault(); shapeActions.undoPoint(); return; }
+        if (shape.mode === 'edit' && shape.sel && (e.key === 'Delete')) {
+          const s0 = shape.sel, isNew = s0.kind === 'plot' ? Boolean(ad.newPlots?.[s0.id]) : true;
+          if (isNew) { e.preventDefault(); shapeActions.remove(s0); }
+          return;
+        }
+        const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if (mv && shape.mode === 'edit' && shape.sel) {
+          const pts = shapePts(geoView, shape.sel); if (!pts) return;
+          e.preventDefault(); const st = e.shiftKey ? 10 : 1;
+          commitShape(shape.sel, pts.map(([x, y]) => [x + mv[0] * st, y + mv[1] * st]));
+          return;
+        }
+      }
       if (e.key !== 'Escape') return;
       if (admin && cv) { setCv(null); return; }
       if (form) setForm(false); else if (unit != null) closeUnit(); else if (closedPlot != null) setClosedPlot(null);
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [form, unit, closedPlot, closeUnit, admin, cv, undo, redo]);
+  }, [form, unit, closedPlot, closeUnit, admin, cv, undo, redo, shape, shapeActions, shapePts, commitShape, geoView, ad.newPlots]);
 
   const onTap = ({ id, dm, tk, sk, x, y, multi, keep }) => {
+    if (admin && shape) {
+      if (shape.mode === 'plot' || shape.mode === 'road') { if (Number.isFinite(x) && Number.isFinite(y)) setShape(s => ({ ...s, draft: [...(s.draft || []), [Math.round(x * 10) / 10, Math.round(y * 10) / 10]] })); return; }
+      const pid = id != null ? id : tk && /^n\d+$/.test(tk) ? +tk.slice(1) : null;
+      const road = sk && /^(rd\d+|nr:)/.test(sk) ? (sk.startsWith('nr:') ? 'nr:' + sk.split(':')[1] : sk) : null;
+      setCv(null); setSelD(null);
+      if (pid != null) { setSel(pid); setShape(s => ({ ...s, sel: { kind: 'plot', id: pid } })); }
+      else if (road) { setSel(null); setShape(s => ({ ...s, sel: { kind: 'road', key: road } })); }
+      else { setSel(null); setShape(s => ({ ...s, sel: null })); }
+      return;
+    }
     if (admin) {
       const it = tk ? { kind: 'text', key: tk } : (id != null && !dm) ? { kind: 'plot', id } : sk && !dm ? { kind: 'shape', key: sk } : null;
       const ik = o => o.kind + ':' + (o.kind === 'plot' ? o.id : o.key);
@@ -342,24 +448,24 @@ function PlotMapApp({ geometry, backToProject = null }) {
 
   return (
     <>
-      <PlotMap ref={mapRef} backToProject={backToProject} geometry={geometry} projectName={geometry.projectName} layoutName={geometry.layoutName} ax={ax} status={status} details={plotDetails} filt={filt} setFilt={setFilt} sel={sel} selD={selD} setSel={setSel}
+      <PlotMap ref={mapRef} backToProject={backToProject} geometry={geoView} shape={admin ? shape : null} shapeActions={shapeActions} projectName={geometry.projectName} layoutName={geometry.layoutName} ax={ax} status={status} details={plotDetails} filt={filt} setFilt={setFilt} sel={selLive} selD={selD} setSel={setSel}
         onTap={onTap} admin={admin} addMode={addMode} adminEnquiries={adminEnquiries} cv={cv} setCv={setCv} setAd={setAdH}
         history={{ undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0 }}
         onOpen3D={geometry.show3D ? () => setShow3D(true) : undefined}>
         {syncNote ? <div className="sync-note" role="alert">{syncNote}</div> : savedAt ? <div className="sync-note ok" role="status">✓ Saved — everyone can see this change</div> : null}
-        {!userMode && !checkingUserSession && <AdminPanel allGeometries={GEOMETRIES} employeeSession={Boolean(employeeToken)} employeeToken={employeeToken} geometry={geometry} panel={panel} setPanel={setPanel} ax={ax} setAd={setAdH} setCv={setCv} sel={sel} selD={selD} status={status} setStatus={setStatus} initialAdminPin={adminPin} cv={cv}
+        {!userMode && !checkingUserSession && <AdminPanel allGeometries={GEOMETRIES} employeeSession={Boolean(employeeToken)} employeeToken={employeeToken} geometry={geoView} shape={shape} shapeActions={shapeActions} shapePts={shapePts} panel={panel} setPanel={setPanel} ax={ax} setAd={setAdH} setCv={setCv} sel={selLive} selD={selD} status={status} setStatus={setStatus} initialAdminPin={adminPin} cv={cv}
           addMode={addMode} setAddMode={setAddMode} clearSel={clearSel} onAdminAuth={handleAdminAuth} onAdminExit={() => { setAdminEnquiries([]); setCv(null); }} />}
       </PlotMap>
       {closedPlot != null && <PlotStatusModal id={closedPlot.id} status={closedPlot.status} ax={ax}
         customer={valueForPlot(plotDetails, geometry, closedPlot.id) || {}}
         onClose={() => setClosedPlot(null)} />}
-      {unit != null && !form && (
+      {unit != null && plotIds.has(unit) && !form && (
         <UnitModal id={unit} ax={ax} status={status[unit]} setAd={setAdH} admin={adminAuthenticated && !employeeToken} onClose={closeUnit} onEnquire={() => setForm(true)}
           reservedCustomers={valueForPlot(plotDetails, geometry, unit)?.reservedCustomers || []}
           onViewMap={() => { const id = unit; setUnit(null); setSel(id); mapRef.current.focusOn(id); }} />
       )}
-      {form && unit != null && <EnquiryModal id={unit} ax={ax} onClose={() => setForm(false)} />}
-      {show3D && <Suspense fallback={null}><View3D geometry={geometry} ax={ax} status={status} onClose={() => setShow3D(false)} onDetails={id => { setShow3D(false); onTap({ id }); }} /></Suspense>}
+      {form && unit != null && plotIds.has(unit) && <EnquiryModal id={unit} ax={ax} onClose={() => setForm(false)} />}
+      {show3D && <Suspense fallback={null}><View3D geometry={geoView} ax={ax} status={status} onClose={() => setShow3D(false)} onDetails={id => { setShow3D(false); onTap({ id }); }} /></Suspense>}
     </>
   );
 }
@@ -394,4 +500,10 @@ export default function App({ projectSlug = 'velavan_nagar', backTo = '' }) {
   const geometry = staticGeometry || dynamicGeometry;
   if (!geometry) return <main className="project-load-state"><div><strong>{loadError ? 'Project unavailable' : 'Loading plot map…'}</strong><p>{loadError || 'Please wait while we load the interactive layout.'}</p><a href="/plot_lists">Back to Plot Lists</a></div></main>;
   return <PlotMapApp geometry={geometry} backToProject={staticGeometry ? '/' + projectSlug : (backTo || '/plot_lists')} />;
+}
+
+// Usual road width on this map (for a new road): middle width of its straight roads.
+function typicalRoadW(g) {
+  const w = (g.G?.base || []).map(d => quadInfo(pathToPts(d))?.width).filter(v => v > 5).sort((a, b) => a - b);
+  return w.length ? Math.round(w[Math.floor(w.length / 2)]) : 80;
 }

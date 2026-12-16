@@ -656,6 +656,7 @@ function ShapePanel({ shape, actions, shapePts, ax, setAd }) {
           <li><b>Drag a corner</b> to move it (it snaps onto the corner of the plot / road next to it).</li>
           <li><b>Drag ＋</b> on a side to add a corner · <b>double-click</b> a corner to remove it.</li>
           <li><b>Drag the inside</b> or use the arrow keys to move the whole shape (Shift = 10×).</li>
+          <li>The plot number and its dimensions move with the boundary.</li>
           <li>Hold <b>Shift</b> while dragging a corner for a straight line.</li>
         </ul>}
       {roadW != null && <label className="shape-w">Road width
@@ -664,6 +665,7 @@ function ShapePanel({ shape, actions, shapePts, ax, setAd }) {
         <small>{q ? 'Length ' + Math.round(q.length) + ' · both sides move equally, the centre line stays.' : 'Map units, same scale as the other roads.'}</small>
       </label>}
       {sel.kind === 'plot' && shapeArea > 0 && <p className="hint">Area from this shape ≈ <b>{shapeArea} Sq.ft.</b> (now {ax.areaOf(sel.id) || 0}). <button type="button" className="linkbtn" onClick={() => setAd(a => ({ ...a, area: { ...(a.area || {}), [sel.id]: shapeArea } }))}>Use it</button></p>}
+      {sel.kind === 'plot' && changed && !isNewPlot && <button type="button" className="tool" onClick={() => actions.fitLabels(sel.id)}>⤢ Put plot number &amp; dimensions inside this boundary</button>}
       <div className="arow">
         {changed && !isNewPlot && <button type="button" onClick={() => actions.reset(sel)}>↺ Back to original shape</button>}
         {(isNewPlot || sel.kind === 'road') && <button type="button" className="danger" onClick={() => actions.remove(sel)}>{isNewPlot ? 'Delete this plot' : isNewRoad ? 'Delete this road' : 'Remove this road'}</button>}

@@ -69,7 +69,7 @@ export default function ShapeEditor({ shape, geometry, ad, ovRef, actions }) {
     actions.commit(sel, basePts.filter((_, j) => j !== i));
   };
 
-  const r = 7 * k, rm = 5 * k, sw = 2 * k;
+  const r = 4.5 * k, rm = 3.6 * k, sw = 1.2 * k;
   const closed = !isLine;
   return <g className="sh-ui" style={{ pointerEvents: 'auto' }}>
     {pts && pts.length > 1 && <>

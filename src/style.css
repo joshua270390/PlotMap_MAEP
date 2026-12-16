@@ -1220,7 +1220,7 @@ svg.plain-dims text.dm, svg.plain-dims text.saraswathi-dimension { stroke: none 
 .shape-w span{display:flex;gap:6px}
 .shape-w input{flex:1;min-width:0;height:34px;border:1px solid #d6dde8;border-radius:8px;padding:0 10px;font:600 13px system-ui}
 .shape-w small{font-weight:500;color:#64748b}
-.shape-snap{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:#334155}
+.shape-snap{display:flex;flex-direction:row;align-items:center;gap:7px;font-size:12px;font-weight:600;color:#334155}
 .shape-snap input{width:16px;height:16px;margin:0;flex:0 0 auto}
 #ov{overflow:visible}
 .linkbtn{border:0;background:none;color:#1d4ed8;font-weight:700;text-decoration:underline;cursor:pointer;padding:0}

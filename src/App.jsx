@@ -16,7 +16,9 @@ import { P as SF_P, G as SF_G, LB as SF_LB, DM as SF_DM, bounds as SF_BOUNDS, pl
 import { P as GC_P, G as GC_G, LB as GC_LB, DM as GC_DM, bounds as GC_BOUNDS, plotAreaLabels as GC_PLOT_AREA_LABELS, roadLabels as GC_ROAD_LABELS, dimensionLabels as GC_DIMENSION_LABELS, plotLabels as GC_PLOT_LABELS, cars as GC_CARS } from './graceCityGeometry.js';
 import { MAP_DECOR } from './mapDecor.js';
 import { toStatus } from './plots.js';
+import { relabelPlot, labelsOfPlot, mapLabels } from './shapeEdits.js';
 import { applyShapes, ptsStr, parsePts, nextPlotId, areaScale, polyArea, quadInfo, setQuadWidth, pathToPts } from './shapeEdits.js';
+import { setDm as setDmAd } from './adminData.js';
 import { addDm, loadAd, makeApi, saveAd, fetchServerAd, pushServerAd, reclaimAdmin, loadBase, saveBase, backupLocal, AD0 } from './adminData.js';
 import { diffAd, applyDiff, isEmptyDiff, hasEdits, sameDoc, sameStamp } from './mapSync.js';
 
@@ -306,12 +308,16 @@ function PlotMapApp({ geometry, backToProject = null }) {
   }, [ad.newRoads]);
   const commitShape = useCallback((sel0, pts) => setAdH(a => {
     if (sel0.kind === 'plot') {
-      if (a.newPlots?.[sel0.id]) return { ...a, newPlots: { ...a.newPlots, [sel0.id]: { ...a.newPlots[sel0.id], pts: ptsStr(pts) } } };
-      return { ...a, plotPts: { ...(a.plotPts || {}), [sel0.id]: ptsStr(pts) } };
+      // Its number and dimensions move with the boundary.
+      const gNow = applyShapes(geometry, a), axNow = makeApi(a, gNow);
+      const from = parsePts(gNow.P.find(p => p[0] === sel0.id)?.[3]);
+      const b = relabelPlot(a, axNow, sel0.id, from, pts, setDmAd);
+      if (b.newPlots?.[sel0.id]) return { ...b, newPlots: { ...b.newPlots, [sel0.id]: { ...b.newPlots[sel0.id], pts: ptsStr(pts) } } };
+      return { ...b, plotPts: { ...(b.plotPts || {}), [sel0.id]: ptsStr(pts) } };
     }
     if (sel0.key.startsWith('nr:')) { const k = sel0.key.slice(3); return { ...a, newRoads: { ...(a.newRoads || {}), [k]: { ...a.newRoads[k], line: pts.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]) } } }; }
     return { ...a, roadPts: { ...(a.roadPts || {}), [sel0.key]: ptsStr(pts) } };
-  }), [setAdH]);
+  }), [setAdH, geometry]);
   shapeRef.current = shape;
   const shapeActions = useMemo(() => ({
     start: mode => { clearSelRef.current(); setShape(s => ({ snap: true, roadW: s?.roadW || 0, ...(s || {}), mode, sel: null, draft: [] })); },
@@ -340,7 +346,12 @@ function PlotMapApp({ geometry, backToProject = null }) {
       }
     },
     reset: sel0 => setAdH(a => {
-      if (sel0.kind === 'plot') { const o = { ...(a.plotPts || {}) }; delete o[sel0.id]; return { ...a, plotPts: o }; }
+      if (sel0.kind === 'plot') {
+        const gNow = applyShapes(geometry, a), axNow = makeApi(a, gNow);
+        const from = parsePts(gNow.P.find(p => p[0] === sel0.id)?.[3]), to = parsePts(geometry.P.find(p => p[0] === sel0.id)?.[3]);
+        const b = relabelPlot(a, axNow, sel0.id, from, to, setDmAd);
+        const o = { ...(b.plotPts || {}) }; delete o[sel0.id]; return { ...b, plotPts: o };
+      }
       const o = { ...(a.roadPts || {}) }; delete o[sel0.key]; return { ...a, roadPts: o };
     }),
     remove: sel0 => {
@@ -357,6 +368,23 @@ function PlotMapApp({ geometry, backToProject = null }) {
       const pts = shapePts(geoView, sel0); if (pts && quadInfo(pts)) commitShape(sel0, setQuadWidth(pts, w));
     },
     commit: commitShape,
+    // Boundary changed before labels followed it: place this plot's number and dimensions from the original
+    // layout into the new boundary (original labels and places are used, so pressing it twice is safe).
+    fitLabels: id => setAdH(a => {
+      const orig = parsePts(geometry.P.find(p => p[0] === id)?.[3]);
+      const gNow = applyShapes(geometry, a), now = parsePts(gNow.P.find(p => p[0] === id)?.[3]);
+      if (orig.length < 3 || now.length < 3) return a;
+      const plain = x => ({ ...x, plotPts: {}, newPlots: {} });
+      const a0 = { ...a, dm: { ...(a.dm || {}) }, textStyles: { ...(a.textStyles || {}) }, pos: { ...(a.pos || {}) } };
+      const plots0 = geometry.P.map(p => [p[0], parsePts(p[3])]);
+      labelsOfPlot(mapLabels(makeApi(plain(a0), geometry)), id, orig, plots0).forEach(l => {
+        if (l.key.startsWith('dm:a')) return;                     // added labels have no original place
+        if (l.key.startsWith('dm:b')) delete a0.dm[+l.key.slice(4)];
+        const { dx, dy, rot, ...rest } = a0.textStyles[l.key] || {}; a0.textStyles[l.key] = rest;
+      });
+      delete a0.pos[id]; { const { dx, dy, ...rest } = a0.textStyles['n' + id] || {}; a0.textStyles['n' + id] = rest; }
+      return relabelPlot(a0, makeApi(plain(a0), geometry), id, orig, now, setDmAd);
+    }),
   }), [geometry, geoView, ax, setAdH, commitShape, shapePts]);
   const clearSelRef = useRef(null);
   const clearSel = useCallback(() => { setSel(null); setSelD(null); setAddMode(false); setCv(null); }, []);

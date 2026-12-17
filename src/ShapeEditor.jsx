@@ -9,6 +9,9 @@ import { allCorners, parsePts, pathToPts } from './shapeEdits.js';
 const toMap = (svg, cx, cy) => { const m = svg.getScreenCTM(); if (!m) return [cx, cy]; const p = new DOMPoint(cx, cy).matrixTransform(m.inverse()); return [p.x, p.y]; };
 
 // Corners that lie on one straight side with side i (so the whole straight side moves together).
+// A map text (road name, dimension…) under the pointer, below these handles.
+const textUnder = e => { const el = document.elementsFromPoint(e.clientX, e.clientY).find(x => !x.closest('.sh-ui') && x.closest('[data-tk]')); return el ? el.closest('[data-tk]').getAttribute('data-tk') : null; };
+
 export function straightRun(pts, i, closed) {
   const n = pts.length, ang = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
   const base = ang(pts[i], pts[(i + 1) % n]);
@@ -63,6 +66,7 @@ export default function ShapeEditor({ shape, geometry, ad, ovRef, actions }) {
   const startDrag = (e, kind, i) => {
     if (e.button !== 0) return;
     e.stopPropagation(); e.preventDefault();
+    if (kind === 'body' || (kind === 'side' && !closed)) { const tk = textUnder(e); if (tk && !/^n\d+$/.test(tk)) { actions.editText(tk); return; } }
     const svg = ovRef.current; if (!svg || !basePts) return;
     const orig = basePts.map(p => [...p]);
     const corners = shape.snap !== false ? allCorners(geometry, sel.kind === 'plot' ? 'p' + sel.id : sel.key) : [];
@@ -116,7 +120,7 @@ export default function ShapeEditor({ shape, geometry, ad, ovRef, actions }) {
     {/* drawn roads can lie over plots: a hit strip on top so a click picks the road */}
     {shape.mode === 'edit' && Object.entries(ad.newRoads || {}).filter(([kk, v]) => v?.line?.length > 1 && sel?.key !== 'nr:' + kk).map(([kk, v]) =>
       <polyline key={'h' + kk} className="sh-roadhit" points={v.line.map(p => p.join(',')).join(' ')} strokeWidth={Math.max(v.w || 40, 10 * k)}
-        onPointerDown={e => { if (e.button) return; e.stopPropagation(); e.preventDefault(); actions.select({ kind: 'road', key: 'nr:' + kk }); }}><title>New road – click to change it</title></polyline>)}
+        onPointerDown={e => { if (e.button) return; e.stopPropagation(); e.preventDefault(); const tk = textUnder(e); actions.select({ kind: 'road', key: 'nr:' + kk }); if (tk && !/^n\d+$/.test(tk)) setTimeout(() => actions.editText(tk), 0); }}><title>New road – click to change it</title></polyline>)}
     {pts && pts.length > 1 && <>
       {closed
         ? <polygon className="sh-body" points={pts.map(p => p.join(',')).join(' ')} strokeWidth={sw} onPointerDown={e => startDrag(e, 'body')}><title>Drag to move the whole {sel.kind === 'plot' ? 'plot' : 'road'}</title></polygon>

@@ -332,6 +332,26 @@ function PlotMapApp({ geometry, backToProject = null }) {
       return r.fixed;
     },
     select: sel0 => { setSel(null); setCv(null); setShape(s => ({ ...s, sel: sel0 })); },
+
+    editText: key => setCv({ kind: 'text', key }),
+    // An extra text on a road (its middle, along the road), then straight into the text toolbar.
+    addRoadText: sel0 => {
+      const pts = shapePts(geoView, sel0); if (!pts || pts.length < 2) return;
+      let pos;
+      // a quarter of the way along the road, so it does not sit on top of the road name in the middle
+      const line = sel0.key.startsWith('nr:') ? pts : (q => q ? [q.a, q.b] : null)(quadInfo(pts));
+      if (line) {
+        const segs = line.slice(1).map((b, i) => [line[i], b, Math.hypot(b[0] - line[i][0], b[1] - line[i][1])]);
+        let want = segs.reduce((t, sg) => t + sg[2], 0) * 0.25, at = segs[0];
+        for (const sg of segs) { if (want <= sg[2]) { at = sg; break; } want -= sg[2]; }
+        const [a, b, L] = at, f = L ? Math.min(1, want / L) : 0.5;
+        const r = roadLabelPos([a, b]).r;
+        pos = { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, r };
+      } else pos = { x: pts.reduce((s0, p) => s0 + p[0], 0) / pts.length, y: pts.reduce((s0, p) => s0 + p[1], 0) / pts.length, r: 0 };
+      const key = 'xt' + Date.now().toString(36);
+      setAdH(a => ({ ...a, extraTexts: { ...(a.extraTexts || {}), [key]: { t: 'TEXT', x: Math.round(pos.x * 10) / 10, y: Math.round(pos.y * 10) / 10, r: pos.r, cls: geometry.compact ? 'road-label' : 'saraswathi-dimension road-name' } } }));
+      setTimeout(() => setCv({ kind: 'text', key }), 50);
+    },
     start: mode => { clearSelRef.current(); setShape(s => ({ snap: true, roadW: s?.roadW || 0, ...(s || {}), mode, sel: null, draft: [] })); },
     stop: () => setShape(null),
     cancelDraw: () => setShape(s => s && ({ ...s, mode: 'edit', draft: [] })),
@@ -453,7 +473,14 @@ function PlotMapApp({ geometry, backToProject = null }) {
       const pid = id != null ? id : tk && /^n\d+$/.test(tk) ? +tk.slice(1) : null;
       const road = sk && /^(rd\d+|nr:)/.test(sk) ? (sk.startsWith('nr:') ? 'nr:' + sk.split(':')[1] : sk) : null;
       const nameRoad = tk && /^xtr/.test(tk) && ad.newRoads?.[tk.slice(3)] ? 'nr:' + tk.slice(3) : null;
-      setCv(null); setSelD(null);
+      setSelD(null);
+      // a road name / dimension / any text: open the text toolbar (size, colour, B I U, rotate) right here
+      if (tk && !/^n\d+$/.test(tk)) {
+        setCv({ kind: 'text', key: tk });
+        if (nameRoad) { setSel(null); setShape(s => ({ ...s, sel: { kind: 'road', key: nameRoad } })); }
+        return;
+      }
+      setCv(null);
       if (nameRoad) { setSel(null); setShape(s => ({ ...s, sel: { kind: 'road', key: nameRoad } })); }
       else if (pid != null) { setSel(pid); setShape(s => ({ ...s, sel: { kind: 'plot', id: pid } })); }
       else if (road) { setSel(null); setShape(s => ({ ...s, sel: { kind: 'road', key: road } })); }

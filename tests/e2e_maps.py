@@ -173,6 +173,22 @@ def shape_tools_check(pg, name):
         check(pg.locator('#ov text', has_text='20 FEET ROAD').count() >= 1, f'{name}: road name shows on the new road')
     else:
         check(False, f'{name}: new road panel has width, length and name ({rows.count()})')
+    nm = pg.locator('#ov text', has_text='20 FEET ROAD').first.bounding_box()
+    pg.mouse.click(nm['x'] + nm['width'] / 2, nm['y'] + nm['height'] / 2); pg.wait_for_timeout(400)
+    fs = pg.locator('input[aria-label="Font size"]')
+    check(fs.count() == 1, f'{name}: clicking the road name opens the text toolbar')
+    if fs.count():
+        fs.click(); [pg.keyboard.press('Backspace') for _ in range(4)]
+        check(fs.input_value() == '', f'{name}: font size box can be cleared with Backspace')
+        pg.keyboard.type('33'); pg.wait_for_timeout(300)
+        check(fs.input_value() == '33', f'{name}: new font size can be typed')
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    pg.mouse.click(575, 420); pg.wait_for_timeout(300)
+    n0 = pg.locator('#ov text', has_text='TEXT').count()
+    pg.get_by_role('button', name='＋ Add text on this road').click(); pg.wait_for_timeout(500)
+    check(pg.locator('#ov text', has_text='TEXT').count() == n0 + 1, f'{name}: extra text can be added on the road')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    pg.mouse.click(700, 420); pg.wait_for_timeout(300)
     pg.get_by_role('button', name='Delete road').click(); pg.wait_for_timeout(300)
     check(pg.locator('#ov text', has_text='20 FEET ROAD').count() == 0, f'{name}: deleting the road removes its name')
     pg.get_by_role('button', name='Close boundary & road tools').click(); pg.wait_for_timeout(200)

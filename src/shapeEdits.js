@@ -34,14 +34,31 @@ export function centroid(pts) {
 
 // A drawn road: one straight strip per piece of the centre line, a little longer so turns have no gaps.
 export function roadPieces(line, w) {
-  const out = [], h = Math.max(4, +w || 60) / 2;
-  for (let i = 0; i < line.length - 1; i++) {
-    const [ax, ay] = line[i], [bx, by] = line[i + 1], len = Math.hypot(bx - ax, by - ay); if (len < 1) continue;
-    const ux = (bx - ax) / len, uy = (by - ay) / len, nx = -uy * h, ny = ux * h;
-    const ex = i > 0 ? ux * h : 0, ey = i > 0 ? uy * h : 0, fx = i < line.length - 2 ? ux * h : 0, fy = i < line.length - 2 ? uy * h : 0;
-    out.push([[ax - ex + nx, ay - ey + ny], [bx + fx + nx, by + fy + ny], [bx + fx - nx, by + fy - ny], [ax - ex - nx, ay - ey - ny]]);
-  }
-  return out;
+  // One clean outline for the whole road: the two edges meet at each turn (mitred; very sharp turns are cut flat).
+  const h = Math.max(4, +w || 60) / 2;
+  const L = (line || []).filter((p, i, a) => i === 0 || Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1]) >= 1);
+  if (L.length < 2) return [];
+  const dirs = L.slice(1).map((b, i) => { const a = L[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / len, (b[1] - a[1]) / len]; });
+  const left = [], right = [];
+  L.forEach((p, i) => {
+    const d0 = dirs[Math.max(0, i - 1)], d1 = dirs[Math.min(dirs.length - 1, i)];
+    const n0 = [-d0[1], d0[0]], n1 = [-d1[1], d1[0]];
+    if (i === 0 || i === L.length - 1) { const n = i === 0 ? n1 : n0; left.push([p[0] + n[0] * h, p[1] + n[1] * h]); right.push([p[0] - n[0] * h, p[1] - n[1] * h]); return; }
+    const mx = n0[0] + n1[0], my = n0[1] + n1[1], ml = Math.hypot(mx, my);
+    const cos = ml / 2; // cos of half the turn
+    if (ml < 1e-6 || 1 / cos > 4) {
+      // very sharp turn: cut the outside corner flat, inside uses a short mitre
+      const turnL = d0[0] * d1[1] - d0[1] * d1[0] > 0; // turning to the left side?
+      const out0 = turnL ? [-n0[0], -n0[1]] : n0, out1 = turnL ? [-n1[0], -n1[1]] : n1;
+      const outer = [[p[0] + out0[0] * h, p[1] + out0[1] * h], [p[0] + out1[0] * h, p[1] + out1[1] * h]];
+      const inner = [p[0] - (out0[0] + out1[0]) / 2 * h, p[1] - (out0[1] + out1[1]) / 2 * h];
+      if (turnL) { left.push(inner); right.push(...outer); } else { left.push(...outer); right.push(inner); }
+      return;
+    }
+    const k = h / cos, ux = mx / ml, uy = my / ml;
+    left.push([p[0] + ux * k, p[1] + uy * k]); right.push([p[0] - ux * k, p[1] - uy * k]);
+  });
+  return [[...left, ...right.reverse()]];
 }
 
 // Straight 4-corner road: its two short ends, width and centre line.

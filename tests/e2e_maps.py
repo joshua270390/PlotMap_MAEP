@@ -227,6 +227,39 @@ with sync_playwright() as p:
     text_tools_check(pg, 'employee velavan_nagar', '#ov text.road-name')
     check(not errors, f'employee: no page errors {errors[:1]}')
     pg.close()
+    # 5: dimensions stay with their own plot (Grace City plots 15 / 16), and the whole-map clean-up
+    def grace_with(x15):
+        edits = {'dmAdd': [["28'6\"", 3311, 1428.5, 0], ["28'6\"", 3311, 1611.6, 0], ["40", 3357.4, 1520.1, 90], ["28'6\"", x15, 1427.9, 0], ["28'6\"", x15, 1612.2, 0], ["40", 3482.7, 1520.1, -90]]}
+        def rt(r):
+            if '/api/map-edits' in r.request.url and r.request.method == 'GET':
+                return r.fulfill(status=200, content_type='application/json', body=json.dumps({'ok': True, 'data': edits, 'updated_at': '2026-12-17T00:00:00Z'}))
+            return route(r)
+        pg = browser.new_page(viewport={'width': 1366, 'height': 800}); pg.route('**/*', rt)
+        pg.goto(BASE + '/grace_city/layout'); pg.wait_for_timeout(3000); open_admin(pg)
+        pg.get_by_role('button', name='Edit boundaries & roads').click(); pg.wait_for_timeout(300)
+        pg.locator('.shape-snap input').uncheck()
+        el = pg.locator('#ov path[data-id="16"]'); bb = el.bounding_box(); pg.mouse.move(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2)
+        for _ in range(6): pg.mouse.wheel(0, -300); pg.wait_for_timeout(120)
+        pg.wait_for_timeout(400)
+        return pg, el
+    def dims_in(pg, pid):
+        return sorted(pg.evaluate("""id => { const b = document.querySelector('#ov path[data-id="'+id+'"]').getBoundingClientRect();
+          return [...document.querySelectorAll('#ov text')].filter(t => !t.closest('.sh-ui') && /'/.test(t.textContent)).map(t => { const r = t.getBoundingClientRect(); return [t.textContent, r.x + r.width / 2, r.y + r.height / 2]; })
+            .filter(([s, x, y]) => x > b.x && x < b.x + b.width && y > b.y && y < b.y + b.height).map(([s]) => s); }""", pid))
+    pg, el = grace_with(3440.5)
+    b16 = el.bounding_box(); pg.mouse.click(b16['x'] + b16['width'] / 2, b16['y'] + b16['height'] / 2); pg.wait_for_timeout(300)
+    d15 = dims_in(pg, '15'); w15 = pg.locator('#ov path[data-id="15"]').bounding_box()['width']
+    for dx in (w15 * 0.8, -w15 * 0.8):
+        sd = pg.evaluate("() => { const l = [...document.querySelectorAll('.sh-side')].map(l => l.getBoundingClientRect()).filter(b => b.width < 2).sort((a, b) => b.x - a.x)[0]; return [l.x, l.y + l.height / 2]; }")
+        pg.mouse.move(*sd); pg.mouse.down()
+        for i in range(1, 11): pg.mouse.move(sd[0] + dx * i / 10, sd[1] + 1)
+        pg.mouse.up(); pg.wait_for_timeout(400)
+    check(len(d15) == 3 and dims_in(pg, '15') == d15, f'grace 15/16: dragging 16 over 15 and back leaves 15 its own dimensions {d15} -> {dims_in(pg, "15")}')
+    pg.close()
+    pg, el = grace_with(3364.8)
+    pg.get_by_role('button', name='🧹 Fix misplaced dimensions (whole map)').click(); pg.wait_for_timeout(500)
+    check(len(dims_in(pg, '15')) == 3 and len(dims_in(pg, '16')) == 3, f'grace 15/16: clean-up gives 15 back its two 28\'6" dimensions ({dims_in(pg, "15")} / {dims_in(pg, "16")})')
+    pg.close()
     browser.close()
 
 print(f'\n{len(failures)} failed' if failures else '\nAll map checks passed')

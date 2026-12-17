@@ -162,12 +162,24 @@ const nearestSide = (p, pts) => {
   pts.forEach((a, i) => { const s = segInfo(p, a, pts[(i + 1) % pts.length]); if (!best || s.dist < best.dist) best = { ...s, i }; });
   return best;
 };
+// The side a label belongs to: the nearest side that runs the same way as the text (a 0° label is on a
+// horizontal side, a 90° label on an upright side).
+const sideAlong = (p, pts, rot) => {
+  let best = null;
+  pts.forEach((a, i) => {
+    const s = segInfo(p, a, pts[(i + 1) % pts.length]);
+    let d = Math.abs(((s.ang - (+rot || 0)) % 180 + 180) % 180); d = Math.min(d, 180 - d);
+    if (d > 25) return;
+    if (!best || s.dist < best.dist) best = { ...s, i };
+  });
+  return best || nearestSide(p, pts);
+};
 const distToPoly = (p, pts) => inPoly(p[0], p[1], pts) ? 0 : nearestSide(p, pts).dist;
 const upright = r => { let v = ((r % 360) + 540) % 360 - 180; if (v > 90) v -= 180; if (v <= -90) v += 180; return Math.round(v * 10) / 10; };
 
 // Where a point that sat near side i of `from` goes on `to` (same side, same distance along it and from it).
-export function movePoint(p, from, to) {
-  const s = nearestSide(p, from);
+export function movePoint(p, from, to, rot) {
+  const s = rot == null ? nearestSide(p, from) : sideAlong(p, from, rot);
   let j = s.i;
   if (to.length !== from.length) { const q = nearestSide(p, to); j = q.i; }
   const a = to[j], b = to[(j + 1) % to.length];
@@ -179,14 +191,30 @@ export function movePoint(p, from, to) {
   return { p: out, turn: to.length === from.length ? Math.atan2(dy, dx) * 180 / Math.PI - s.ang : 0 };
 }
 
-// labels: [{ key, x, y, r }] effective positions now; owner: plot polygons to decide which labels belong to the plot.
-export function labelsOfPlot(labels, id, pts, plots) {
+// Which plot a label belongs to. A label owned before (ad.lblOwner) keeps its owner, so a label never
+// "jumps" to a neighbour just because a boundary was dragged over it for a moment. Otherwise: the plot it is in
+// (or nearest to); when two plots overlap it, the plot whose ORIGINAL layout shape holds it wins.
+export function ownerOfLabel(l, plots, origPlots, saved) {
+  const own = saved?.[l.key];
+  if (own != null && plots.some(([pid]) => String(pid) === String(own))) return plots.find(([pid]) => String(pid) === String(own))[0];
+  const p = [l.x, l.y];
+  let best = null;
+  plots.forEach(([pid, q]) => {
+    if (!q || q.length < 3) return;
+    const d = distToPoly(p, q);
+    const inOrig = (origPlots || []).some(([oid, oq]) => oid === pid && oq?.length > 2 && inPoly(p[0], p[1], oq));
+    if (!best || d < best.d - 0.01 || (Math.abs(d - best.d) <= 0.01 && inOrig && !best.inOrig)) best = { pid, d, inOrig };
+  });
+  return best ? best.pid : null;
+}
+// labels: [{ key, x, y, r }] effective positions now; plots: [[id, pts]] (current shapes).
+export function labelsOfPlot(labels, id, pts, plots, origPlots, saved) {
   const minSide = Math.min(...pts.map((a, i) => Math.hypot(pts[(i + 1) % pts.length][0] - a[0], pts[(i + 1) % pts.length][1] - a[1])).filter(v => v > 0));
   return labels.filter(l => {
     const p = [l.x, l.y], d = distToPoly(p, pts);
+    if (saved?.[l.key] != null) return String(saved[l.key]) === String(id);
     if (d > Math.max(8, minSide * 0.35)) return false;
-    if (d === 0) return true;
-    return plots.every(([pid, q]) => pid === id || distToPoly(p, q) >= d);
+    return ownerOfLabel(l, plots, origPlots, saved) === id;
   });
 }
 // Text labels of the map with their place (dimensions, compact-map dimension labels, plain-map labels).
@@ -198,13 +226,22 @@ export function mapLabels(ax) {
   return out;
 }
 // Move the plot's dimensions with their side, and keep its number inside.
-export function relabelPlot(ad, ax, id, from, to, setDmFn) {
+export function relabelPlot(ad, ax, id, from, to, setDmFn, origPlots) {
   if (!from || !to || from.length < 3 || to.length < 3) return ad;
   const plots = ax.geometry.P.map(p => [p[0], parsePts(p[3])]);
-  const mine = labelsOfPlot(mapLabels(ax), id, from, plots);
-  let n = { ...ad, textStyles: { ...(ad.textStyles || {}) } };
+  const all = mapLabels(ax), saved = ad.lblOwner || {};
+  const mine = labelsOfPlot(all, id, from, plots, origPlots, saved);
+  let n = { ...ad, textStyles: { ...(ad.textStyles || {}) }, lblOwner: { ...saved } };
+  // Remember who owns every label around this plot (its own and its neighbours'), so later drags can't steal them.
+  const near = Math.max(...from.map(q => Math.hypot(q[0] - centroid(from)[0], q[1] - centroid(from)[1]))) * 1.6;
+  all.forEach(l => {
+    if (n.lblOwner[l.key] != null) return;
+    if (Math.hypot(l.x - centroid(from)[0], l.y - centroid(from)[1]) > near) return;
+    const o = mine.includes(l) ? id : ownerOfLabel(l, plots, origPlots, saved);
+    if (o != null) n.lblOwner[l.key] = o;
+  });
   mine.forEach(l => {
-    const m = movePoint([l.x, l.y], from, to);
+    const m = movePoint([l.x, l.y], from, to, l.r);
     const s = n.textStyles[l.key] || {};
     if (l.kind === 'dm') {
       const dx = +s.dx || 0, dy = +s.dy || 0;
@@ -243,4 +280,60 @@ export function setStraightLength(pts, len, isLine) {
   const L = q.length || 1, ux = (q.b[0] - q.a[0]) / L, uy = (q.b[1] - q.a[1]) / L, dx = ux * (len - L), dy = uy * (len - L);
   const out = pts.map(p => [...p]); q.ends[1].forEach(j => { out[j] = [out[j][0] + dx, out[j][1] + dy]; });
   return out;
+}
+
+// Whole-map clean-up: a plot that has two dimensions on the same side while the plot next to it (sharing that
+// straight line) has none there -> the extra one goes back to the middle of the neighbour's side.
+export function repairLabels(ad, ax, origPlots, setDmFn) {
+  const plots = ax.geometry.P.map(p => [p[0], parsePts(p[3])]).filter(([, q]) => q.length > 2);
+  const byId = new Map(plots);
+  const labels = mapLabels(ax).filter(l => l.kind === 'dm' || l.kind === 'ts');
+  const owner = new Map(labels.map(l => [l.key, ownerOfLabel(l, plots, origPlots, null)]));
+  const sideOf = l => { const q = byId.get(owner.get(l.key)); return q ? sideAlong([l.x, l.y], q, l.r) : null; };
+  const groups = new Map();
+  labels.forEach(l => { const o = owner.get(l.key); if (o == null) return; const sd = sideOf(l); if (!sd || sd.dist > 60) return; const g = o + '|' + sd.i; if (!groups.has(g)) groups.set(g, []); groups.get(g).push({ l, sd }); });
+  let n = { ...ad, textStyles: { ...(ad.textStyles || {}) }, lblOwner: { ...(ad.lblOwner || {}) } }, fixed = 0;
+  const used = new Set();
+  groups.forEach((arr, g) => {
+    if (arr.length < 2) return;
+    const [oid, si] = g.split('|'), q = byId.get(plots.find(([pid]) => String(pid) === oid)[0]), i = +si;
+    const a = q[i], b = q[(i + 1) % q.length], ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    arr.sort((x, y) => Math.abs(x.sd.t - 0.5) - Math.abs(y.sd.t - 0.5));
+    arr.slice(1).forEach(({ l, sd }) => {
+      // neighbour side on the same straight line, without a label of its own there
+      let best = null;
+      plots.forEach(([pid, r]) => {
+        if (String(pid) === oid) return;
+        r.forEach((c, k) => {
+          const e = r[(k + 1) % r.length];
+          let da = Math.abs(Math.atan2(e[1] - c[1], e[0] - c[0]) - ang) % Math.PI; da = Math.min(da, Math.PI - da);
+          if (da > 0.09) return;
+          const line = segInfo(c, a, b); // c relative to owner's side line
+          const offLine = Math.abs(((c[0] - a[0]) * -(b[1] - a[1]) + (c[1] - a[1]) * (b[0] - a[0])) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1));
+          if (offLine > 6) return;
+          // the neighbour must lie on the same side of that line as the label (not the plot across it)
+          const side = pt => (pt[0] - a[0]) * -(b[1] - a[1]) + (pt[1] - a[1]) * (b[0] - a[0]);
+          if (side(centroid(r)) * side([l.x, l.y]) <= 0) return;
+          const gk = pid + '|' + k;
+          if ((groups.get(gk) || []).length || used.has(gk)) return;
+          const s2 = segInfo([l.x, l.y], c, e);
+          // only a label sitting at the end of the side, next to that neighbour (not one placed mid-side on purpose)
+          const midDist = Math.hypot(l.x - (a[0] + b[0]) / 2, l.y - (a[1] + b[1]) / 2);
+          if (s2.dist > 200 || line === null || s2.dist >= midDist) return;
+          if (!best || s2.dist < best.dist) best = { pid, k, c, e, dist: s2.dist, gk };
+        });
+      });
+      if (!best) return;
+      const r = byId.get(best.pid), [cx, cy] = centroid(r);
+      const mx = (best.c[0] + best.e[0]) / 2, my = (best.c[1] + best.e[1]) / 2, L = Math.hypot(best.e[0] - best.c[0], best.e[1] - best.c[1]) || 1;
+      let nx = -(best.e[1] - best.c[1]) / L, ny = (best.e[0] - best.c[0]) / L;
+      if ((cx - mx) * nx + (cy - my) * ny < 0) { nx = -nx; ny = -ny; }
+      const off = Math.abs(sd.off) || 16, to = [r1(mx + nx * off), r1(my + ny * off)];
+      const st = n.textStyles[l.key] || {};
+      if (l.kind === 'dm') { n = setDmFn(n, l.d.k, { t: l.d.t, x: r1(to[0] - (+st.dx || 0)), y: r1(to[1] - (+st.dy || 0)), r: +l.d.r || 0 }); n.textStyles = { ...(n.textStyles || {}) }; n.lblOwner = { ...(n.lblOwner || {}) }; }
+      else n.textStyles[l.key] = { ...st, dx: r1(to[0] - l.bx), dy: r1(to[1] - l.by) };
+      n.lblOwner[l.key] = best.pid; used.add(best.gk); fixed++;
+    });
+  });
+  return { ad: n, fixed };
 }

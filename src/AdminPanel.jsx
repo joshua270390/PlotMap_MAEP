@@ -640,6 +640,13 @@ function Stepper({ value, step = 5, onChange }) {
     <button type="button" aria-label="More" onClick={() => bump(step)}>+</button>
   </span>;
 }
+function RepairBtn({ actions }) {
+  const [msg, setMsg] = useState('');
+  return <div className="shape-repair">
+    <button type="button" className="tool" onClick={() => { const n = actions.repairLabels(); setMsg(n ? n + ' dimension' + (n > 1 ? 's' : '') + ' moved back to the right plot.' : 'All dimensions are in the right plot.'); }}>🧹 Fix misplaced dimensions (whole map)</button>
+    {msg && <p className="hint">{msg}</p>}
+  </div>;
+}
 function ShapePanel({ shape, actions, shapePts, ax, setAd }) {
   const g = ax.geometry, sel = shape.sel, drawing = shape.mode === 'plot' || shape.mode === 'road';
   const pts = sel ? shapePts(g, sel) : null;
@@ -697,6 +704,7 @@ function ShapePanel({ shape, actions, shapePts, ax, setAd }) {
         <button type="button" onClick={actions.cancelDraw}>Cancel</button>
       </div>
     </>}
+    {shape.mode === 'edit' && <RepairBtn actions={actions} />}
     <label className="shape-snap"><input type="checkbox" checked={shape.snap !== false} onChange={e => actions.setSnap(e.target.checked)} /> Snap to nearby corners</label>
   </div>;
 }

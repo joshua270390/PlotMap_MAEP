@@ -131,3 +131,99 @@ export function areaScale(geometry, areaOf) {
   const k = geometry.P.map(p => { const a = +areaOf(p[0]) || 0, g = polyArea(parsePts(p[3])); return a > 0 && g > 0 ? a / g : 0; }).filter(v => v > 0).sort((a, b) => a - b);
   return k.length ? k[Math.floor(k.length / 2)] : 0;
 }
+
+// ---- Keep a plot's number and dimensions inside it when its boundary changes ----
+const segInfo = (p, a, b) => {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2));
+  const qx = a[0] + dx * t, qy = a[1] + dy * t, len = Math.sqrt(L2);
+  const off = ((p[0] - a[0]) * -dy + (p[1] - a[1]) * dx) / len; // signed distance from the side
+  return { t, off, dist: Math.hypot(p[0] - qx, p[1] - qy), ang: Math.atan2(dy, dx) * 180 / Math.PI, len };
+};
+const nearestSide = (p, pts) => {
+  let best = null;
+  pts.forEach((a, i) => { const s = segInfo(p, a, pts[(i + 1) % pts.length]); if (!best || s.dist < best.dist) best = { ...s, i }; });
+  return best;
+};
+const distToPoly = (p, pts) => inPoly(p[0], p[1], pts) ? 0 : nearestSide(p, pts).dist;
+const upright = r => { let v = ((r % 360) + 540) % 360 - 180; if (v > 90) v -= 180; if (v <= -90) v += 180; return Math.round(v * 10) / 10; };
+
+// Where a point that sat near side i of `from` goes on `to` (same side, same distance along it and from it).
+export function movePoint(p, from, to) {
+  const s = nearestSide(p, from);
+  let j = s.i;
+  if (to.length !== from.length) { const q = nearestSide(p, to); j = q.i; }
+  const a = to[j], b = to[(j + 1) % to.length];
+  const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
+  const t = to.length === from.length ? s.t : segInfo(p, a, b).t;
+  const nx = -dy / len, ny = dx / len;
+  let out = [a[0] + dx * t + nx * s.off, a[1] + dy * t + ny * s.off];
+  if (to.length !== from.length && inPoly(p[0], p[1], to)) out = [...p];
+  return { p: out, turn: to.length === from.length ? Math.atan2(dy, dx) * 180 / Math.PI - s.ang : 0 };
+}
+
+// labels: [{ key, x, y, r }] effective positions now; owner: plot polygons to decide which labels belong to the plot.
+export function labelsOfPlot(labels, id, pts, plots) {
+  const minSide = Math.min(...pts.map((a, i) => Math.hypot(pts[(i + 1) % pts.length][0] - a[0], pts[(i + 1) % pts.length][1] - a[1])).filter(v => v > 0));
+  return labels.filter(l => {
+    const p = [l.x, l.y], d = distToPoly(p, pts);
+    if (d > Math.max(8, minSide * 0.35)) return false;
+    if (d === 0) return true;
+    return plots.every(([pid, q]) => pid === id || distToPoly(p, q) >= d);
+  });
+}
+// Text labels of the map with their place (dimensions, compact-map dimension labels, plain-map labels).
+export function mapLabels(ax) {
+  const ts = ax.ad.textStyles || {}, g = ax.geometry || {}, out = [];
+  ax.dmList().forEach(d => { const s = ts['dm:' + d.k] || {}; out.push({ key: 'dm:' + d.k, kind: 'dm', d, x: +d.x + (+s.dx || 0), y: +d.y + (+s.dy || 0), r: +d.r || 0 }); });
+  (g.dimensionLabels || []).forEach((d, i) => { const s = ts['dl' + i] || {}; out.push({ key: 'dl' + i, kind: 'ts', bx: d.x, by: d.y, x: d.x + (+s.dx || 0), y: d.y + (+s.dy || 0), r: (d.rotate || 0) + (+s.rot || 0) }); });
+  if (!g.compact) (g.LB || []).forEach((d, i) => { if (/ROAD/i.test(d[0])) return; const s = ts['lb' + i] || {}; out.push({ key: 'lb' + i, kind: 'ts', bx: d[1], by: d[2], x: d[1] + (+s.dx || 0), y: d[2] + (+s.dy || 0), r: (d[3] || 0) + (+s.rot || 0) }); });
+  return out;
+}
+// Move the plot's dimensions with their side, and keep its number inside.
+export function relabelPlot(ad, ax, id, from, to, setDmFn) {
+  if (!from || !to || from.length < 3 || to.length < 3) return ad;
+  const plots = ax.geometry.P.map(p => [p[0], parsePts(p[3])]);
+  const mine = labelsOfPlot(mapLabels(ax), id, from, plots);
+  let n = { ...ad, textStyles: { ...(ad.textStyles || {}) } };
+  mine.forEach(l => {
+    const m = movePoint([l.x, l.y], from, to);
+    const s = n.textStyles[l.key] || {};
+    if (l.kind === 'dm') {
+      const dx = +s.dx || 0, dy = +s.dy || 0;
+      n = setDmFn(n, l.d.k, { t: l.d.t, x: r1(m.p[0] - dx), y: r1(m.p[1] - dy), r: upright((+l.d.r || 0) + m.turn) });
+      n.textStyles = { ...(n.textStyles || {}) };
+    } else {
+      n.textStyles[l.key] = { ...s, dx: r1(m.p[0] - l.bx), dy: r1(m.p[1] - l.by), ...(m.turn ? { rot: upright((+s.rot || 0) + m.turn) } : {}) };
+    }
+  });
+  // Plot number: one that was placed by hand moves along; it must end up inside the new boundary.
+  const key = 'n' + id, s = n.textStyles[key] || {}, hand = ad.pos?.[id];
+  if (hand || s.dx || s.dy) {
+    const [cx0, cy0] = centroid(from), [cx1, cy1] = centroid(to);
+    const base = hand || ax.posOf(id), px = base[0] + (+s.dx || 0) + (cx1 - cx0), py = base[1] + (+s.dy || 0) + (cy1 - cy0);
+    if (inPoly(px, py, to)) { if (hand) n.pos = { ...(n.pos || {}), [id]: [r1(px - (+s.dx || 0)), r1(py - (+s.dy || 0))] }; else n.textStyles[key] = { ...s, dx: r1((+s.dx || 0) + cx1 - cx0), dy: r1((+s.dy || 0) + cy1 - cy0) }; }
+    else { if (hand) { const p2 = { ...(n.pos || {}) }; delete p2[id]; n.pos = p2; } const { dx, dy, ...rest } = s; n.textStyles[key] = rest; }
+  }
+  return n;
+}
+
+// Middle of a drawn road and its direction (for its name).
+export function roadLabelPos(line) {
+  if (!line || line.length < 2) return null;
+  const seg = line.slice(1).map((b, i) => { const a = line[i]; return { a, b, len: Math.hypot(b[0] - a[0], b[1] - a[1]) }; });
+  const total = seg.reduce((s, q) => s + q.len, 0); let half = total / 2, s0 = seg[0];
+  for (const q of seg) { if (half <= q.len) { s0 = { ...q, t: q.len ? half / q.len : 0.5 }; break; } half -= q.len; }
+  const t = s0.t ?? 0.5, ang = Math.atan2(s0.b[1] - s0.a[1], s0.b[0] - s0.a[0]) * 180 / Math.PI;
+  let r = ((ang % 360) + 540) % 360 - 180; if (r > 90) r -= 180; if (r <= -90) r += 180;
+  return { x: r1(s0.a[0] + (s0.b[0] - s0.a[0]) * t), y: r1(s0.a[1] + (s0.b[1] - s0.a[1]) * t), r: Math.round(r * 10) / 10 };
+}
+// A straight road (4 corners or a 2-point drawn road) with a new length; the start stays.
+export function setStraightLength(pts, len, isLine) {
+  if (!(len > 0)) return pts;
+  if (isLine) { if (pts.length !== 2) return pts; const [a, b] = pts, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [a, [a[0] + (b[0] - a[0]) / L * len, a[1] + (b[1] - a[1]) / L * len]]; }
+  const q = quadInfo(pts); if (!q) return pts;
+  const L = q.length || 1, ux = (q.b[0] - q.a[0]) / L, uy = (q.b[1] - q.a[1]) / L, dx = ux * (len - L), dy = uy * (len - L);
+  const out = pts.map(p => [...p]); q.ends[1].forEach(j => { out[j] = [out[j][0] + dx, out[j][1] + dy]; });
+  return out;
+}

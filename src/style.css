@@ -1220,7 +1220,25 @@ svg.plain-dims text.dm, svg.plain-dims text.saraswathi-dimension { stroke: none 
 .shape-w span{display:flex;gap:6px}
 .shape-w input{flex:1;min-width:0;height:34px;border:1px solid #d6dde8;border-radius:8px;padding:0 10px;font:600 13px system-ui}
 .shape-w small{font-weight:500;color:#64748b}
-.shape-snap{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:#334155}
+.shape-snap{display:flex;flex-direction:row;align-items:center;gap:7px;font-size:12px;font-weight:600;color:#334155}
 .shape-snap input{width:16px;height:16px;margin:0;flex:0 0 auto}
 #ov{overflow:visible}
 .linkbtn{border:0;background:none;color:#1d4ed8;font-weight:700;text-decoration:underline;cursor:pointer;padding:0}
+
+.sh-ui .sh-side{stroke:transparent;fill:none;cursor:move;stroke-linecap:round}
+.sh-ui .sh-side:hover{stroke:rgba(37,99,235,.22)}
+.sh-ui .sh-body{stroke:#2563eb;fill:rgba(37,99,235,.07)}
+.shape-step{display:flex;align-items:center;gap:6px}
+.shape-step button{width:34px;height:34px;border:1px solid #d6dde8;border-radius:8px;background:#fff;font:800 16px/1 system-ui;color:#1f2a37;cursor:pointer}
+.shape-step input{width:80px;flex:0 0 auto;text-align:center}
+
+.shape-w{flex-direction:column}
+.shape-card .shape-w input[type=text]{height:34px;border:1px solid #d6dde8;border-radius:8px;padding:0 10px;font:600 13px system-ui}
+.shape-more summary{cursor:pointer;font-size:12px;font-weight:700;color:#475569}
+.shape-more .shape-help{margin-top:6px}
+.shape-how{margin:0}
+.sh-ui .sh-roadhit{fill:none;stroke:transparent;cursor:pointer;stroke-linecap:butt}
+.sh-ui .sh-roadhit:hover{stroke:rgba(37,99,235,.15)}
+.shape-on #ov path.p.sel{stroke-width:1.5px!important;stroke:transparent!important}
+.shape-card label.shape-snap{display:flex!important;flex-direction:row!important;align-items:center;gap:8px}
+.shape-card label.shape-snap input{width:16px;height:16px;margin:0}

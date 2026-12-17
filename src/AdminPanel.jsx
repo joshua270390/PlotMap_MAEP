@@ -628,6 +628,18 @@ function textGroup(ax, g) {
 }
 
 // Boundaries & roads tools (Admin and Employee studio, every project).
+function Stepper({ value, step = 5, onChange }) {
+  const [v, setV] = useState(value ?? '');
+  useEffect(() => { setV(value ?? ''); }, [value]);
+  const t = useRef(null);
+  const send = nv => { clearTimeout(t.current); t.current = setTimeout(() => { if (+nv > 0) onChange(+nv); }, 350); };
+  const bump = d => { const nv = Math.max(1, Math.round((+v || 0) + d)); setV(nv); clearTimeout(t.current); onChange(nv); };
+  return <span className="shape-step">
+    <button type="button" aria-label="Less" onClick={() => bump(-step)}>−</button>
+    <input type="number" min="1" value={v} onChange={e => { setV(e.target.value); send(e.target.value); }} onKeyDown={e => e.stopPropagation()} />
+    <button type="button" aria-label="More" onClick={() => bump(step)}>+</button>
+  </span>;
+}
 function ShapePanel({ shape, actions, shapePts, ax, setAd }) {
   const g = ax.geometry, sel = shape.sel, drawing = shape.mode === 'plot' || shape.mode === 'road';
   const pts = sel ? shapePts(g, sel) : null;
@@ -635,51 +647,57 @@ function ShapePanel({ shape, actions, shapePts, ax, setAd }) {
   const isNewRoad = sel?.kind === 'road' && sel.key.startsWith('nr:');
   const changed = sel?.kind === 'plot' ? Boolean(ax.ad.plotPts?.[sel.id]) : sel ? sel.key in (ax.ad.roadPts || {}) : false;
   const q = sel?.kind === 'road' && !isNewRoad ? quadInfo(pts) : null;
-  const roadW = isNewRoad ? ax.ad.newRoads?.[sel.key.slice(3)]?.w : q ? Math.round(q.width) : null;
+  const nr = isNewRoad ? ax.ad.newRoads?.[sel.key.slice(3)] : null;
+  const roadW = isNewRoad ? nr?.w : q ? Math.round(q.width) : null;
+  const roadLen = isNewRoad ? (nr?.line?.length === 2 ? Math.round(Math.hypot(nr.line[1][0] - nr.line[0][0], nr.line[1][1] - nr.line[0][1])) : null) : q ? Math.round(q.length) : null;
+  const roadName = isNewRoad ? ax.ad.extraTexts?.['xtr' + sel.key.slice(3)]?.t || '' : '';
   const k = sel?.kind === 'plot' && pts ? areaScale(g, ax.areaOf) : 0;
   const shapeArea = k && pts ? Math.round(polyArea(pts) * k) : 0;
-  const [w, setW] = useState('');
-  useEffect(() => { setW(roadW ? String(Math.round(roadW)) : ''); }, [roadW, sel?.key]);
   const nDraft = (shape.draft || []).length;
   const complexRoad = sel?.kind === 'road' && !isNewRoad && !pts;
+  const nameT = useRef(null);
   return <div className="card shape-card">
     <div className="shape-modes" role="tablist">
       <button type="button" className={shape.mode === 'edit' ? 'on' : ''} onClick={() => actions.start('edit')}>✋ Edit</button>
       <button type="button" className={shape.mode === 'plot' ? 'on' : ''} onClick={() => actions.start('plot')}>＋ New plot</button>
       <button type="button" className={shape.mode === 'road' ? 'on' : ''} onClick={() => actions.start('road')}>＋ New road</button>
     </div>
-    {shape.mode === 'edit' && !sel && <p className="hint">Click a plot or a road on the map. Then drag its round corners to fix the boundary.</p>}
+    {shape.mode === 'edit' && !sel && <p className="hint">Click a plot or a road on the map.</p>}
     {shape.mode === 'edit' && sel && <>
       <div className="shape-sel"><b>{sel.kind === 'plot' ? 'Plot ' + ax.lbl(sel.id) : isNewRoad ? 'New road' : 'Road'}</b>{changed && <span className="shape-tag">changed</span>}{(isNewPlot || isNewRoad) && <span className="shape-tag new">new</span>}</div>
-      {complexRoad ? <p className="hint">This road is drawn as one big shape, so its corners can’t be moved one by one. Draw a new road on top of it instead (＋ New road).</p>
-        : <ul className="shape-help">
-          <li><b>Drag a corner</b> to move it (it snaps onto the corner of the plot / road next to it).</li>
-          <li><b>Drag ＋</b> on a side to add a corner · <b>double-click</b> a corner to remove it.</li>
-          <li><b>Drag the inside</b> or use the arrow keys to move the whole shape (Shift = 10×).</li>
-          <li>Hold <b>Shift</b> while dragging a corner for a straight line.</li>
-        </ul>}
-      {roadW != null && <label className="shape-w">Road width
-        <span><input type="number" min="4" step="1" value={w} onChange={e => setW(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') actions.setWidth(sel, +w); e.stopPropagation(); }} />
-        <button type="button" className="pri" onClick={() => actions.setWidth(sel, +w)}>Set</button></span>
-        <small>{q ? 'Length ' + Math.round(q.length) + ' · both sides move equally, the centre line stays.' : 'Map units, same scale as the other roads.'}</small>
+      {complexRoad ? <p className="hint">This road is drawn as one big shape, so it can’t be changed here. Draw a new road on top of it instead (＋ New road).</p>
+        : isNewRoad ? <p className="hint shape-how"><b>Drag an end dot</b> to make the road longer or shorter. <b>Drag the road</b> to move it.</p>
+        : <p className="hint shape-how"><b>Drag a side</b> to move that side (it stays straight). <b>Drag a dot</b> to move one corner. <b>Drag inside</b> to move all.{sel.kind === 'plot' ? ' The plot number and dimensions move with it.' : ''}</p>}
+      {roadW != null && <div className="shape-w">Road width <Stepper value={Math.round(roadW)} step={5} onChange={w => actions.setWidth(sel, w)} /></div>}
+      {roadLen != null && <div className="shape-w">Road length <Stepper value={roadLen} step={20} onChange={l => actions.setLength(sel, l)} /><small>The start stays; the other end moves.</small></div>}
+      {isNewRoad && <label className="shape-w">Road name (shown on the road)
+        <input type="text" defaultValue={roadName} key={sel.key} placeholder="e.g. 20 FEET WIDE ROAD" onKeyDown={e => e.stopPropagation()}
+          onChange={e => { const v = e.target.value; clearTimeout(nameT.current); nameT.current = setTimeout(() => actions.setRoadName(sel, v), 400); }} />
       </label>}
       {sel.kind === 'plot' && shapeArea > 0 && <p className="hint">Area from this shape ≈ <b>{shapeArea} Sq.ft.</b> (now {ax.areaOf(sel.id) || 0}). <button type="button" className="linkbtn" onClick={() => setAd(a => ({ ...a, area: { ...(a.area || {}), [sel.id]: shapeArea } }))}>Use it</button></p>}
+      {sel.kind === 'plot' && changed && !isNewPlot && <button type="button" className="tool" onClick={() => actions.fitLabels(sel.id)}>⤢ Put plot number &amp; dimensions inside</button>}
       <div className="arow">
-        {changed && !isNewPlot && <button type="button" onClick={() => actions.reset(sel)}>↺ Back to original shape</button>}
-        {(isNewPlot || sel.kind === 'road') && <button type="button" className="danger" onClick={() => actions.remove(sel)}>{isNewPlot ? 'Delete this plot' : isNewRoad ? 'Delete this road' : 'Remove this road'}</button>}
+        {changed && !isNewPlot && <button type="button" onClick={() => actions.reset(sel)}>↺ Original shape</button>}
+        {(isNewPlot || sel.kind === 'road') && <button type="button" className="danger" onClick={() => actions.remove(sel)}>{isNewPlot ? 'Delete plot' : isNewRoad ? 'Delete road' : 'Remove road'}</button>}
       </div>
+      <details className="shape-more"><summary>More tips</summary>
+        <ul className="shape-help">
+          <li>Double-click a side to add a corner · double-click a dot to remove it.</li>
+          <li>Arrow keys move the whole shape (Shift = 10×). Shift while dragging = free / straight.</li>
+          <li>Ctrl+Z undoes any step.</li>
+        </ul>
+      </details>
     </>}
     {drawing && <>
-      <p className="hint">{shape.mode === 'plot' ? 'Click on the map at each corner of the new plot.' : 'Click on the map along the middle of the new road (start, turns, end).'} {nDraft ? nDraft + ' point' + (nDraft > 1 ? 's' : '') + ' placed.' : ''}</p>
-      {shape.mode === 'road' && <label className="shape-w">Road width<span><input type="number" min="4" step="1" placeholder="same as other roads" value={shape.roadW || ''} onChange={e => actions.setRoadW(+e.target.value || 0)} onKeyDown={e => e.stopPropagation()} /></span></label>}
+      <p className="hint">{shape.mode === 'plot' ? 'Click on the map at each corner of the new plot. Click the first dot to close.' : 'Click on the map at the start and the end of the road (and at each turn).'}{nDraft ? ' ' + nDraft + ' point' + (nDraft > 1 ? 's' : '') + '.' : ''}</p>
+      {shape.mode === 'road' && <div className="shape-w">Road width <Stepper value={shape.roadW || ''} step={5} onChange={w => actions.setRoadW(w)} /><small>Empty = same as the other roads.</small></div>}
       <div className="arow">
         <button type="button" className="pri" disabled={nDraft < (shape.mode === 'plot' ? 3 : 2)} onClick={actions.finish}>✓ Finish{shape.mode === 'plot' ? ' plot' : ' road'}</button>
-        <button type="button" disabled={!nDraft} onClick={actions.undoPoint}>↶ Last point</button>
+        <button type="button" disabled={!nDraft} onClick={actions.undoPoint}>↶ Undo point</button>
         <button type="button" onClick={actions.cancelDraw}>Cancel</button>
       </div>
-      <small className="hint">Enter = finish · Backspace = remove last point · Esc = cancel{shape.mode === 'plot' ? ' · or click the first point to close' : ''}</small>
     </>}
-    <label className="shape-snap"><input type="checkbox" checked={shape.snap !== false} onChange={e => actions.setSnap(e.target.checked)} /> Snap corners to nearby corners</label>
-    <small className="hint">Every change is saved for everyone and can be undone (Ctrl+Z).</small>
+    <label className="shape-snap"><input type="checkbox" checked={shape.snap !== false} onChange={e => actions.setSnap(e.target.checked)} /> Snap to nearby corners</label>
   </div>;
 }
+

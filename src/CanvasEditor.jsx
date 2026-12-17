@@ -217,7 +217,7 @@ export default function CanvasEditor({ cv, ax, setAd, vpRef, ovRef, onClose, onS
           <label className="cv-col" title="Text colour"><input type="color" value={s.fill || base?.fill || '#000000'} onChange={e => t({ fill: e.target.value })} aria-label="Text colour" /></label>
           <span className="cv-sep" />
           <button type="button" className="cv-b" onClick={() => t({ fontSize: Math.max(4, Math.round((size - 1) * 10) / 10) })} aria-label="Smaller text">−</button>
-          <input className="cv-num" type="number" min="4" max="400" step="1" value={size} onChange={e => { const v = parseFloat(e.target.value); if (v >= 4 && v <= 400) t({ fontSize: v }); }} aria-label="Font size" />
+          <SizeBox value={size} onSet={v => t({ fontSize: v })} />
           <button type="button" className="cv-b" onClick={() => t({ fontSize: Math.min(400, Math.round((size + 1) * 10) / 10) })} aria-label="Bigger text">+</button>
           <span className="cv-sep" />
           <select className="cv-font" value={s.fontFamily || ''} onChange={e => t({ fontFamily: e.target.value || undefined })} aria-label="Font family">
@@ -288,4 +288,17 @@ function WordsBox({ value, onChange }) {
   return <input className="cv-words" type="text" value={v} aria-label="Text" title="Change the words"
     onChange={e => { const nv = e.target.value; setV(nv); clearTimeout(t.current); t.current = setTimeout(() => { if (nv.trim()) onChange(nv.trim()); }, 300); }}
     onKeyDown={e => e.stopPropagation()} />;
+}
+
+// Font size box: you can clear it with Backspace and type a new number; it is applied as soon as it is a valid size.
+function SizeBox({ value, onSet }) {
+  const [v, setV] = useState(String(value));
+  const [focus, setFocus] = useState(false);
+  useEffect(() => { if (!focus) setV(String(value)); }, [value, focus]);
+  const apply = s => { const n = parseFloat(s); if (n >= 4 && n <= 400) onSet(Math.round(n * 10) / 10); };
+  return <input className="cv-num" type="text" inputMode="decimal" value={v} aria-label="Font size"
+    onFocus={e => { setFocus(true); e.target.select(); }}
+    onChange={e => { const s = e.target.value.replace(/[^0-9.]/g, ''); setV(s); apply(s); }}
+    onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); const n = (parseFloat(v) || value) + (e.key === 'ArrowUp' ? 1 : -1); setV(String(n)); apply(String(n)); } }}
+    onBlur={() => { setFocus(false); setV(String(value)); }} />;
 }

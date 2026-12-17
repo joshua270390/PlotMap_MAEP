@@ -681,6 +681,8 @@ function ShapePanel({ shape, actions, shapePts, ax, setAd }) {
         <input type="text" defaultValue={roadName} key={sel.key} placeholder="e.g. 20 FEET WIDE ROAD" onKeyDown={e => e.stopPropagation()}
           onChange={e => { const v = e.target.value; clearTimeout(nameT.current); nameT.current = setTimeout(() => actions.setRoadName(sel, v), 400); }} />
       </label>}
+      {isNewRoad && roadName && <button type="button" className="tool" onClick={() => actions.editText('xtr' + sel.key.slice(3))}>✎ Style road name (size, colour, B I U, rotate)</button>}
+      {sel.kind === 'road' && !complexRoad && <button type="button" className="tool" onClick={() => actions.addRoadText(sel)}>＋ Add text on this road</button>}
       {sel.kind === 'plot' && shapeArea > 0 && <p className="hint">Area from this shape ≈ <b>{shapeArea} Sq.ft.</b> (now {ax.areaOf(sel.id) || 0}). <button type="button" className="linkbtn" onClick={() => setAd(a => ({ ...a, area: { ...(a.area || {}), [sel.id]: shapeArea } }))}>Use it</button></p>}
       {sel.kind === 'plot' && changed && !isNewPlot && <button type="button" className="tool" onClick={() => actions.fitLabels(sel.id)}>⤢ Put plot number &amp; dimensions inside</button>}
       <div className="arow">

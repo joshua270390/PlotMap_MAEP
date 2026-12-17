@@ -207,3 +207,23 @@ export function relabelPlot(ad, ax, id, from, to, setDmFn) {
   }
   return n;
 }
+
+// Middle of a drawn road and its direction (for its name).
+export function roadLabelPos(line) {
+  if (!line || line.length < 2) return null;
+  const seg = line.slice(1).map((b, i) => { const a = line[i]; return { a, b, len: Math.hypot(b[0] - a[0], b[1] - a[1]) }; });
+  const total = seg.reduce((s, q) => s + q.len, 0); let half = total / 2, s0 = seg[0];
+  for (const q of seg) { if (half <= q.len) { s0 = { ...q, t: q.len ? half / q.len : 0.5 }; break; } half -= q.len; }
+  const t = s0.t ?? 0.5, ang = Math.atan2(s0.b[1] - s0.a[1], s0.b[0] - s0.a[0]) * 180 / Math.PI;
+  let r = ((ang % 360) + 540) % 360 - 180; if (r > 90) r -= 180; if (r <= -90) r += 180;
+  return { x: r1(s0.a[0] + (s0.b[0] - s0.a[0]) * t), y: r1(s0.a[1] + (s0.b[1] - s0.a[1]) * t), r: Math.round(r * 10) / 10 };
+}
+// A straight road (4 corners or a 2-point drawn road) with a new length; the start stays.
+export function setStraightLength(pts, len, isLine) {
+  if (!(len > 0)) return pts;
+  if (isLine) { if (pts.length !== 2) return pts; const [a, b] = pts, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [a, [a[0] + (b[0] - a[0]) / L * len, a[1] + (b[1] - a[1]) / L * len]]; }
+  const q = quadInfo(pts); if (!q) return pts;
+  const L = q.length || 1, ux = (q.b[0] - q.a[0]) / L, uy = (q.b[1] - q.a[1]) / L, dx = ux * (len - L), dy = uy * (len - L);
+  const out = pts.map(p => [...p]); q.ends[1].forEach(j => { out[j] = [out[j][0] + dx, out[j][1] + dy]; });
+  return out;
+}

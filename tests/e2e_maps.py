@@ -135,18 +135,46 @@ def shape_tools_check(pg, name):
     r = pg.evaluate(find, '#ov path.rd[data-sk^="rd"]')
     if r:
         pg.mouse.click(r[0], r[1]); pg.wait_for_timeout(300)
-        w = pg.locator('.shape-w input')
+        w = pg.locator('.shape-w input[type=number]')
         if w.count():
-            w0 = float(w.input_value() or 0); w.fill(str(int(w0 + 20))); pg.locator('.shape-w button').click(); pg.wait_for_timeout(300)
-            check(abs(float(pg.locator('.shape-w input').input_value()) - (w0 + 20)) <= 1, f'{name}: road width set ({w0} -> {pg.locator(".shape-w input").input_value()})')
+            w0 = float(w.first.input_value() or 0); pg.locator('.shape-w').first.get_by_role('button', name='More').click(); pg.wait_for_timeout(300)
+            check(abs(float(w.first.input_value()) - (w0 + 5)) <= 1, f'{name}: road width + button ({w0} -> {w.first.input_value()})')
             pg.keyboard.press('Control+z'); pg.wait_for_timeout(200)
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     pg.get_by_role('button', name='＋ New plot').click(); pg.wait_for_timeout(200)
     n0 = pg.locator('#ov path[data-id]').count()
-    for (x, y) in [(600, 300), (660, 300), (660, 350), (600, 350)]: pg.mouse.click(x, y); pg.wait_for_timeout(100)
+    for (x, y) in [(600, 300), (680, 300), (680, 360), (600, 360)]: pg.mouse.click(x, y); pg.wait_for_timeout(100)
     pg.keyboard.press('Enter'); pg.wait_for_timeout(400)
     check(pg.locator('#ov path[data-id]').count() == n0 + 1, f'{name}: a new plot can be drawn')
+    check(pg.locator('.sh-mid').count() == 0, f'{name}: no + handles on the selected plot')
+    # drag the right side of the new plot: both its corners move together, the side stays straight
+    pts0 = pg.evaluate("() => [...document.querySelectorAll('.sh-corner')].map(c => { const r = c.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })")
+    pg.mouse.move(680, 330); pg.mouse.down()
+    for i in range(1, 7): pg.mouse.move(680 + 4 * i, 330 + 1)
+    pg.mouse.up(); pg.wait_for_timeout(300)
+    pts1 = pg.evaluate("() => [...document.querySelectorAll('.sh-corner')].map(c => { const r = c.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })")
+    moved = [i for i in range(min(len(pts0), len(pts1))) if abs(pts1[i][0] - pts0[i][0]) > 5]
+    check(len(pts1) == 4 and len(moved) == 2 and all(abs(pts1[i][1] - pts0[i][1]) < 1 for i in range(4)), f'{name}: dragging a side moves that whole side straight {pts0} -> {pts1}')
+    pg.keyboard.press('Control+z'); pg.wait_for_timeout(300)
     pg.keyboard.press('Control+z'); pg.wait_for_timeout(300)
     check(pg.locator('#ov path[data-id]').count() == n0, f'{name}: undo removes the drawn plot')
+    # new road: draw, then pick it again, change length and give it a name
+    pg.get_by_role('button', name='＋ New road').click(); pg.wait_for_timeout(200)
+    for (x, y) in [(560, 420), (760, 420)]: pg.mouse.click(x, y); pg.wait_for_timeout(100)
+    pg.keyboard.press('Enter'); pg.wait_for_timeout(400)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    pg.mouse.click(660, 420); pg.wait_for_timeout(300)
+    check(pg.locator('.shape-sel', has_text='New road').count() == 1, f'{name}: a drawn road can be picked again by clicking it')
+    rows = pg.locator('.shape-w')
+    if rows.count() >= 3:
+        L0 = float(rows.nth(1).locator('input').input_value()); rows.nth(1).get_by_role('button', name='More').click(); pg.wait_for_timeout(300)
+        check(abs(float(rows.nth(1).locator('input').input_value()) - (L0 + 20)) <= 1, f'{name}: road length + button')
+        rows.nth(2).locator('input').fill('20 FEET ROAD'); pg.wait_for_timeout(800)
+        check(pg.locator('#ov text', has_text='20 FEET ROAD').count() >= 1, f'{name}: road name shows on the new road')
+    else:
+        check(False, f'{name}: new road panel has width, length and name ({rows.count()})')
+    pg.get_by_role('button', name='Delete road').click(); pg.wait_for_timeout(300)
+    check(pg.locator('#ov text', has_text='20 FEET ROAD').count() == 0, f'{name}: deleting the road removes its name')
     pg.get_by_role('button', name='Close boundary & road tools').click(); pg.wait_for_timeout(200)
 
 with sync_playwright() as p:

@@ -16,7 +16,7 @@ import { P as SF_P, G as SF_G, LB as SF_LB, DM as SF_DM, bounds as SF_BOUNDS, pl
 import { P as GC_P, G as GC_G, LB as GC_LB, DM as GC_DM, bounds as GC_BOUNDS, plotAreaLabels as GC_PLOT_AREA_LABELS, roadLabels as GC_ROAD_LABELS, dimensionLabels as GC_DIMENSION_LABELS, plotLabels as GC_PLOT_LABELS, cars as GC_CARS } from './graceCityGeometry.js';
 import { MAP_DECOR } from './mapDecor.js';
 import { toStatus } from './plots.js';
-import { relabelPlot, labelsOfPlot, mapLabels } from './shapeEdits.js';
+import { relabelPlot, labelsOfPlot, mapLabels, roadLabelPos, setStraightLength } from './shapeEdits.js';
 import { applyShapes, ptsStr, parsePts, nextPlotId, areaScale, polyArea, quadInfo, setQuadWidth, pathToPts } from './shapeEdits.js';
 import { setDm as setDmAd } from './adminData.js';
 import { addDm, loadAd, makeApi, saveAd, fetchServerAd, pushServerAd, reclaimAdmin, loadBase, saveBase, backupLocal, AD0 } from './adminData.js';
@@ -315,11 +315,16 @@ function PlotMapApp({ geometry, backToProject = null }) {
       if (b.newPlots?.[sel0.id]) return { ...b, newPlots: { ...b.newPlots, [sel0.id]: { ...b.newPlots[sel0.id], pts: ptsStr(pts) } } };
       return { ...b, plotPts: { ...(b.plotPts || {}), [sel0.id]: ptsStr(pts) } };
     }
-    if (sel0.key.startsWith('nr:')) { const k = sel0.key.slice(3); return { ...a, newRoads: { ...(a.newRoads || {}), [k]: { ...a.newRoads[k], line: pts.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]) } } }; }
+    if (sel0.key.startsWith('nr:')) {
+      const k = sel0.key.slice(3), line = pts.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+      const b = { ...a, newRoads: { ...(a.newRoads || {}), [k]: { ...a.newRoads[k], line } } };
+      return withRoadName(b, k);
+    }
     return { ...a, roadPts: { ...(a.roadPts || {}), [sel0.key]: ptsStr(pts) } };
   }), [setAdH, geometry]);
   shapeRef.current = shape;
   const shapeActions = useMemo(() => ({
+    select: sel0 => { setSel(null); setCv(null); setShape(s => ({ ...s, sel: sel0 })); },
     start: mode => { clearSelRef.current(); setShape(s => ({ snap: true, roadW: s?.roadW || 0, ...(s || {}), mode, sel: null, draft: [] })); },
     stop: () => setShape(null),
     cancelDraw: () => setShape(s => s && ({ ...s, mode: 'edit', draft: [] })),
@@ -357,11 +362,25 @@ function PlotMapApp({ geometry, backToProject = null }) {
     remove: sel0 => {
       setAdH(a => {
         if (sel0.kind === 'plot') { const o = { ...(a.newPlots || {}) }; delete o[sel0.id]; const q = { ...(a.plotPts || {}) }; delete q[sel0.id]; return { ...a, newPlots: o, plotPts: q }; }
-        if (sel0.key.startsWith('nr:')) { const o = { ...(a.newRoads || {}) }; delete o[sel0.key.slice(3)]; return { ...a, newRoads: o }; }
+        if (sel0.key.startsWith('nr:')) { const o = { ...(a.newRoads || {}) }; delete o[sel0.key.slice(3)]; const xt = { ...(a.extraTexts || {}) }; delete xt['xtr' + sel0.key.slice(3)]; return { ...a, newRoads: o, extraTexts: xt }; }
         return { ...a, roadPts: { ...(a.roadPts || {}), [sel0.key]: '' } };
       });
       setSel(null); setShape(s => s && ({ ...s, sel: null }));
     },
+    setLength: (sel0, len) => {
+      if (!(len > 0)) return;
+      const isLine = sel0.key.startsWith('nr:'), pts = shapePts(geoView, sel0);
+      if (pts) commitShape(sel0, setStraightLength(pts, len, isLine));
+    },
+    // Name on a drawn road (centred, along the road; follows the road when it is changed).
+    setRoadName: (sel0, text) => setAdH(a => {
+      if (!sel0.key.startsWith('nr:')) return a;
+      const k = sel0.key.slice(3), xk = 'xtr' + k, xt = { ...(a.extraTexts || {}) };
+      if (!String(text || '').trim()) { delete xt[xk]; return { ...a, extraTexts: xt }; }
+      const pos = roadLabelPos(a.newRoads?.[k]?.line); if (!pos) return a;
+      xt[xk] = { ...(xt[xk] || {}), t: String(text).trim(), x: pos.x, y: pos.y, r: pos.r, cls: geometry.compact ? 'road-label' : 'saraswathi-dimension road-name' };
+      return { ...a, extraTexts: xt };
+    }),
     setWidth: (sel0, w) => {
       if (!(w > 0)) return;
       if (sel0.key.startsWith('nr:')) { const k = sel0.key.slice(3); setAdH(a => ({ ...a, newRoads: { ...(a.newRoads || {}), [k]: { ...a.newRoads[k], w } } })); return; }
@@ -426,8 +445,10 @@ function PlotMapApp({ geometry, backToProject = null }) {
       if (shape.mode === 'plot' || shape.mode === 'road') { if (Number.isFinite(x) && Number.isFinite(y)) setShape(s => ({ ...s, draft: [...(s.draft || []), [Math.round(x * 10) / 10, Math.round(y * 10) / 10]] })); return; }
       const pid = id != null ? id : tk && /^n\d+$/.test(tk) ? +tk.slice(1) : null;
       const road = sk && /^(rd\d+|nr:)/.test(sk) ? (sk.startsWith('nr:') ? 'nr:' + sk.split(':')[1] : sk) : null;
+      const nameRoad = tk && /^xtr/.test(tk) && ad.newRoads?.[tk.slice(3)] ? 'nr:' + tk.slice(3) : null;
       setCv(null); setSelD(null);
-      if (pid != null) { setSel(pid); setShape(s => ({ ...s, sel: { kind: 'plot', id: pid } })); }
+      if (nameRoad) { setSel(null); setShape(s => ({ ...s, sel: { kind: 'road', key: nameRoad } })); }
+      else if (pid != null) { setSel(pid); setShape(s => ({ ...s, sel: { kind: 'plot', id: pid } })); }
       else if (road) { setSel(null); setShape(s => ({ ...s, sel: { kind: 'road', key: road } })); }
       else { setSel(null); setShape(s => ({ ...s, sel: null })); }
       return;
@@ -534,4 +555,12 @@ export default function App({ projectSlug = 'velavan_nagar', backTo = '' }) {
 function typicalRoadW(g) {
   const w = (g.G?.base || []).map(d => quadInfo(pathToPts(d))?.width).filter(v => v > 5).sort((a, b) => a - b);
   return w.length ? Math.round(w[Math.floor(w.length / 2)]) : 80;
+}
+
+// Keep a drawn road's name in the middle of the road, along it.
+function withRoadName(a, k) {
+  const xk = 'xtr' + k, cur = a.extraTexts?.[xk];
+  if (!cur) return a;
+  const pos = roadLabelPos(a.newRoads?.[k]?.line); if (!pos) return a;
+  return { ...a, extraTexts: { ...a.extraTexts, [xk]: { ...cur, x: pos.x, y: pos.y, r: pos.r } } };
 }

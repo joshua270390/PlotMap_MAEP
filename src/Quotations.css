@@ -39,7 +39,9 @@
 
 /* ---------- Customer quotation page /q/<token> ---------- */
 .qp{max-width:720px;margin:0 auto;padding:18px 14px 40px;font-family:'DM Sans',system-ui,sans-serif;color:#1d3550;background:#f4f6f9;min-height:100vh;box-sizing:border-box}
-html:has(.qp),body:has(.qp){background:#f4f6f9}
+html.qp-scroll,body.qp-scroll{height:auto;min-height:100%;overflow:auto!important;background:#f4f6f9}
+body.qp-scroll{display:block;-webkit-overflow-scrolling:touch}
+html:has(.qp),body:has(.qp){background:#f4f6f9;overflow:auto;height:auto}
 .qp-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}.qp-state img{width:120px}
 .qp-head{display:flex;align-items:center;gap:16px;padding:16px 18px;border-radius:18px;background:linear-gradient(135deg,#1b3d66,#28588b);color:#fff;margin-bottom:12px}
 .qp-head img{width:74px;height:74px;border-radius:50%;background:#fff;padding:4px;box-sizing:border-box}.qp-head h1{margin:2px 0;font:800 22px Manrope,sans-serif}.qp-head p{margin:0;font-size:12px;opacity:.85}

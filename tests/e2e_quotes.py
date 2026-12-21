@@ -18,6 +18,8 @@ def route(r):
     if '/api/map-edits' in u: return j({'ok': True, 'data': {'dmAdd': [["28'6\"", 3311, 1428.5, 0], ["28'6\"", 3311, 1611.6, 0], ["40'", 3357.4, 1520.1, 90], ["28'6\"", 3440.5, 1427.9, 0], ["28'6\"", 3440.5, 1612.2, 0], ["40'", 3482.7, 1520.1, -90]]}})
     if '/api/plots' in u: return j({'ok': True, 'plots': {'12': 'Sold'}, 'details': {}})
     if '/api/quotations' in u:
+        if m == 'GET' and 'view=accepted' in u:
+            return j({'ok': True, 'accepted': [dict(q, accepted_at=q['customer_response']['accepted']['at']) for q in DB['q'] if q.get('customer_response', {}).get('accepted')]})
         if m == 'GET': return j({'ok': True, 'role': 'admin', 'user': 'admin', 'quotations': list(reversed(DB['q'])), 'customers': [{'name': 'Ravi Kumar', 'phone': '9876543210'}]})
         b = json.loads(r.request.post_data or '{}')
         if b.get('action') == 'save':
@@ -36,7 +38,7 @@ def route(r):
         q = DB['q'][-1]
         if m == 'POST':
             b = json.loads(r.request.post_data or '{}'); DB['events'].append(b)
-            if b.get('action') == 'accept': q['customer_response'] = {'accepted': {'at': '2026-12-21T11:00:00Z', 'plots': b.get('plots')}}
+            if b.get('action') == 'accept': q['customer_response'] = {'accepted': {'at': '2026-12-21T11:00:00Z', 'plots': b.get('plots'), 'payment': b.get('payment')}}; q['status'] = 'Accepted'
         return j({'ok': True, 'quotation': {'quote_no': q['quote_no'], 'status': q['status'], 'revision': 1, 'created_at': q['created_at'], 'updated_at': q['updated_at'], 'customer': {'name': q['customer_name']}, 'data': q['data'], 'response': q['customer_response']}})
     return r.continue_()
 
@@ -94,6 +96,20 @@ with sync_playwright() as p:
     ev = DB['events'][-1] if DB['events'] else {}
     check(ev.get('action') == 'accept' and len(ev.get('plots', [])) == 1 and ev.get('payment') == 6, f'accept sends the picked plot and 6-month option ({ev})')
     check(cp.locator('.qp-note.ok').count() == 1, 'customer sees the accepted message')
+    # back on the dashboard tab: the accepted pop-up shows in the middle of the page, and the list updates without a refresh
+    pg.bring_to_front(); pg.evaluate("window.dispatchEvent(new Event('focus'))"); pg.wait_for_timeout(1500)
+    pop = pg.locator('.qt-accept')
+    check(pop.count() == 1 and 'accepted QT-2026-0001' in pop.inner_text(), 'accepted pop-up shows on the dashboard')
+    if pop.count():
+        bb = pop.bounding_box(); vw = pg.viewport_size
+        check(abs(bb['x'] + bb['width'] / 2 - vw['width'] / 2) < 30 and abs(bb['y'] + bb['height'] / 2 - vw['height'] / 2) < 80, f'pop-up is in the centre ({bb})')
+        check('6 months EMI' in pop.inner_text() and '15' in pop.inner_text(), 'pop-up shows the plot and payment option')
+        pg.screenshot(path='/tmp/shots/q5_popup.png')
+        check(pg.locator('.qt-table select').first.input_value() == 'Accepted', 'list shows Accepted without a page refresh')
+        pop.get_by_role('button', name='OK', exact=True).click(); pg.wait_for_timeout(300)
+        check(pg.locator('.qt-accept').count() == 0, 'OK closes the pop-up')
+        pg.reload(); pg.wait_for_timeout(2000)
+        check(pg.locator('.qt-accept').count() == 0, 'the same acceptance does not pop up again after a refresh')
     pp = ctx.new_page(); pp.route('**/*', route); pp.add_init_script('window.print = () => { window.__printed = true; }')
     pp.goto(BASE + '/q/' + tok + '?print=1&preview=1'); pp.wait_for_timeout(2500)
     check(pp.evaluate('window.__printed === true'), 'PDF view opens the print dialog')

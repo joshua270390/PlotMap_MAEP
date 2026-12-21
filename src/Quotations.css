@@ -74,3 +74,12 @@ html:has(.qp),body:has(.qp){background:#f4f6f9;overflow:auto;height:auto}
 @media print{@page{size:A4;margin:12mm}body{background:#fff!important}.qp{padding:0;background:#fff;max-width:none}.qp-head{-webkit-print-color-adjust:exact;print-color-adjust:exact}.qp-plot.on{background:#fff}.qp-tags span,.qp-btn{-webkit-print-color-adjust:exact;print-color-adjust:exact}.qp a{color:#1b3d66}}
 .qt-check{display:block;margin-top:4px;border:1px solid #f3d8a4;background:#fff6e5;color:#8f5a06;border-radius:6px;padding:2px 6px;font:700 10px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap}
 .qt-checks input{width:16px!important;height:16px!important;min-height:0!important;margin:0}
+/* "Quotation accepted" pop-up (centre of the page) */
+.qt-accept-overlay{z-index:60}
+.qt-accept{position:relative;width:min(100%,440px);background:#fff;border-radius:20px;padding:26px 26px 22px;box-shadow:0 25px 80px rgba(12,30,55,.3);text-align:center;animation:qtPop .25s ease-out}
+.qt-accept .eyebrow{margin:6px 0 6px;color:#16805d;font-weight:800;letter-spacing:.1em;font-size:11px}.qt-accept h2{margin:0 0 14px;font:800 20px Manrope,sans-serif;color:#1d3550}
+.qt-accept-icon{width:62px;height:62px;margin:0 auto;border-radius:50%;background:#e3f6ec;display:grid;place-items:center;font-size:30px}
+.qt-accept dl{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;margin:0 0 18px;text-align:left;font-size:13px;background:#f7f9fc;border-radius:12px;padding:12px 14px}
+.qt-accept dt{color:#6b7c90}.qt-accept dd{margin:0;text-align:right;font-weight:700;color:#1d3550}
+.qt-accept-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.qt-accept-actions .qt-btn{padding:9px 12px;font-size:12px}
+@keyframes qtPop{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}

@@ -58,6 +58,14 @@ export default async function handler(request) {
   };
 
   if (request.method === "GET") {
+    // Light check for the "quotation accepted" pop-up: only the latest accepted quotations.
+    if (new URL(request.url).searchParams.get("view") === "accepted") {
+      const q = new URLSearchParams({ select: "id,quote_no,token,customer_name,phone,project_name,total_amount,data,customer_response,accepted_at", accepted_at: "not.is.null", order: "accepted_at.desc", limit: "30" });
+      if (!admin) q.set("created_by_employee", "eq." + me.id);
+      const r = await db(c, "GET", "quotations", q.toString());
+      if (!r.ok) return notReady(r) ? setupError() : json({ ok: false, error: "Could not check quotations." }, 502);
+      return json({ ok: true, accepted: r.data });
+    }
     const q = new URLSearchParams({ select: LIST_FIELDS, order: "id.desc", limit: "2000" });
     if (!admin) q.set("created_by_employee", "eq." + me.id);
     const [list, people] = await Promise.all([

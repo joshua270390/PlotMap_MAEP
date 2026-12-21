@@ -13,6 +13,7 @@ import LayoutLandingEditor from './LayoutLandingEditor.jsx';
 import CreatePlotsPage from './CreatePlotsPage.jsx';
 import EmiPage from './EmiPage.jsx';
 import QuotationsPage from './QuotationsPage.jsx';
+import QuoteAcceptWatcher from './QuoteAcceptWatcher.jsx';
 import { normalizeIndianMobile, INDIAN_MOBILE_ERROR } from './validation.js';
 
 const PROJECT_IDS = { velavan_nagar: 1, saraswathi_garden: 3, shanmuga_avenue: 2, meenakshi_garden_phase1: 4, meenakshi_garden_phase2: 5, grace_city: 6, sivagangai_farm_land: 50, poonchuthi_farm_land: 51 };
@@ -463,6 +464,7 @@ export default function Dashboard() {
 
   return (
     <div className={"dashboard-shell" + (sidebarOpen ? " mobile-sidebar-open" : "")} data-native-app={String(nativeApp)}>
+      {loggedIn && role !== 'user' && (pin || employeeToken) && <QuoteAcceptWatcher pin={pin} employeeToken={employeeToken} onAccepted={() => window.dispatchEvent(new Event('maep-quotes-changed'))} />}
       {sidebarOpen && <button type="button" className="dashboard-sidebar-backdrop" aria-label="Close navigation menu" onClick={() => setSidebarOpen(false)} />}
       <aside className="dashboard-sidebar">
         <div className="dashboard-sidebar-header">

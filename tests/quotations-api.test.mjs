@@ -13,7 +13,7 @@ globalThis.fetch = async (url, opt = {}) => {
   if (table === 'rpc/next_quote_no') return res('QT-2026-' + String(++no).padStart(4, '0'));
   const rows = T[table] || [];
   const match = r => [...u.searchParams].every(([k, v]) => ['select', 'order', 'limit', 'on_conflict'].includes(k) || (v.startsWith('eq.') ? String(r[k]) === v.slice(3) : true));
-  if (m === 'GET') return res(rows.filter(match));
+  if (m === 'GET') return res(rows.filter(match).filter(r => u.searchParams.get('accepted_at') !== 'not.is.null' || r.accepted_at));
   if (m === 'POST') { const r = { id: ++seq, revision: 1, view_count: 0, customer_response: {}, history: [], created_at: new Date().toISOString(), ...body }; rows.push(r); return res([r]); }
   if (m === 'PATCH') { const hit = rows.filter(match); hit.forEach(r => Object.assign(r, body)); return res(hit); }
   if (m === 'DELETE') { T[table] = rows.filter(r => !match(r)); return res([]); }
@@ -67,4 +67,11 @@ test('revise keeps history; duplicate gets a new number; validation', async () =
   assert.equal(bad.status, 422);
   const list = await call(staff, 'GET', adminH);
   assert.deepEqual(list.j.customers, [{ name: 'Ravi', phone: '9876543210' }]);
+});
+
+test('accepted check: only accepted quotations, employee sees own', async () => {
+  const a = await call(staff, 'GET', adminH, null, '/quotations?view=accepted');
+  assert.equal(a.status, 200); assert.ok(a.j.accepted.length >= 1); assert.ok(a.j.accepted.every(r => r.accepted_at));
+  const e = await call(staff, 'GET', empH, null, '/quotations?view=accepted');
+  assert.deepEqual(e.j.accepted, []);
 });

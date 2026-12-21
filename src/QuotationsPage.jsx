@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import './Quotations.css';
 import { blankQuote, quoteTotals, quoteProblems, plotValue, inr, sqft, areaFromDims, dimsLookRectangular, STATUSES, STATUS_LABEL, PAYMENT_LABEL } from './quoteCalc.js';
 import { PHONE } from './config.js';
@@ -24,16 +24,25 @@ export default function QuotationsPage({ pin, employeeToken }) {
   const [data, setData] = useState(null), [err, setErr] = useState(''), [note, setNote] = useState(''), [busy, setBusy] = useState(false);
   const [q, setQ] = useState(''), [st, setSt] = useState('all'), [edit, setEdit] = useState(null), [del, setDel] = useState(null), [info, setInfo] = useState(null);
   const admin = data?.role === 'admin';
-  const load = async () => {
-    setErr('');
+  const load = async (quiet = false) => {
+    if (!quiet) setErr('');
     try {
       const r = await fetch('/api/quotations', { headers, cache: 'no-store' });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.error || 'Could not load quotations.');
       setData(j);
-    } catch (e) { setErr(e.message); setData(d => d || { quotations: [], customers: [], role: employeeToken ? 'employee' : 'admin' }); }
+    } catch (e) { if (!quiet) setErr(e.message); setData(d => d || { quotations: [], customers: [], role: employeeToken ? 'employee' : 'admin' }); }
   };
-  useEffect(() => { load(); }, []);
+  // Keep the list fresh without a page refresh: every 20 s while the tab is open, when it comes back, and
+  // right away when the accepted pop-up sees a new acceptance.
+  const loadRef = useRef(load); loadRef.current = load;
+  useEffect(() => {
+    load();
+    const quiet = () => { if (!document.hidden) loadRef.current(true); };
+    const t = setInterval(quiet, 20000);
+    document.addEventListener('visibilitychange', quiet); window.addEventListener('focus', quiet); window.addEventListener('maep-quotes-changed', quiet);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', quiet); window.removeEventListener('focus', quiet); window.removeEventListener('maep-quotes-changed', quiet); };
+  }, []);
   const post = async body => {
     setBusy(true); setErr(''); setNote('');
     try {

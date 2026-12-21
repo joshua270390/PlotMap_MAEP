@@ -32,6 +32,8 @@ const findCustomProject = () => fetch('/api/projects', { cache: 'no-store' })
 const root = createRoot(document.getElementById('root'));
 
 if (routeParts[0] === 'q' && routeParts.length === 2) {
+  // The plot map locks page scrolling (body overflow hidden); the quotation is a normal scrolling page.
+  document.documentElement.classList.add('qp-scroll'); document.body.classList.add('qp-scroll');
   root.render(<StrictMode><Suspense fallback={<main className="qp qp-state"><p>Opening your quotation…</p></main>}><QuotePage token={routeParts[1]} /></Suspense></StrictMode>);
 } else if (currentPath === '/') {
   root.render(<StrictMode><LandingPage /></StrictMode>);

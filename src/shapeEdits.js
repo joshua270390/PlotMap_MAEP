@@ -337,3 +337,27 @@ export function repairLabels(ad, ax, origPlots, setDmFn) {
   });
   return { ad: n, fixed };
 }
+
+// The dimensions written around a plot, by side: { n, s, e, w } (top of the map = North). Used by Quotations.
+export function plotDims(ax, id) {
+  const g = ax.geometry || {}, P = g.P || [];
+  const row = P.find(p => String(p[0]) === String(id)); if (!row) return { n: '', s: '', e: '', w: '' };
+  const pts = parsePts(row[3]); if (pts.length < 3) return { n: '', s: '', e: '', w: '' };
+  const plots = P.map(p => [p[0], parsePts(p[3])]);
+  const textOf = l => {
+    let t = '';
+    if (l.kind === 'dm') t = l.d.t;
+    else if (/^dl\d/.test(l.key)) { const d = (g.dimensionLabels || [])[+l.key.slice(2)] || {}; t = d.text ?? d.label ?? d.t ?? ''; }
+    else if (/^lb\d/.test(l.key)) t = ((g.LB || [])[+l.key.slice(2)] || [])[0] || '';
+    return ax.textOf ? ax.textOf(l.key, String(t)) : String(t);
+  };
+  const [cx, cy] = centroid(pts), out = { n: '', s: '', e: '', w: '' };
+  labelsOfPlot(mapLabels(ax), row[0], pts, plots, plots, ax.ad?.lblOwner).forEach(l => {
+    const sd = sideAlong([l.x, l.y], pts, l.r), a = pts[sd.i], b = pts[(sd.i + 1) % pts.length];
+    const mx = (a[0] + b[0]) / 2 - cx, my = (a[1] + b[1]) / 2 - cy;
+    const k = Math.abs(my) >= Math.abs(mx) ? (my < 0 ? 'n' : 's') : (mx > 0 ? 'e' : 'w');
+    const t = String(textOf(l) || '').trim();
+    if (t && !out[k]) out[k] = t;
+  });
+  return out;
+}

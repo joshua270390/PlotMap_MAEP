@@ -28,3 +28,4 @@ jobs:
           npx vite preview --port 4173 --strictPort &
           npx --yes wait-on@8 http://localhost:4173 --timeout 60000
           python tests/e2e_maps.py http://localhost:4173
+          python tests/e2e_quotes.py http://localhost:4173

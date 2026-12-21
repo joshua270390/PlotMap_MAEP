@@ -10,4 +10,6 @@
 /api/emi  /.netlify/functions/emi  200
 /api/customer  /.netlify/functions/customer  200
 /api/layout-landing  /.netlify/functions/layout-landing  200
+/api/quotations  /.netlify/functions/quotations  200
+/api/quote  /.netlify/functions/quote  200
 /*  /index.html  200

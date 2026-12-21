@@ -91,3 +91,11 @@ export function areaFromDims(d = {}) {
   const w = avg(d.n, d.s), h = avg(d.e, d.w);
   return w && h ? Math.round(w * h * 100) / 100 : 0;
 }
+// True when the four sides describe a rectangle-like plot (opposite sides within 5%): only then is
+// width × depth a fair check of the Sq.ft (an odd-shaped corner plot is not).
+export function dimsLookRectangular(d = {}) {
+  const v = ['n', 's', 'e', 'w'].map(k => parseFeet(d[k]));
+  if (v.some(x => !x)) return false;
+  const close = (a, b) => Math.abs(a - b) / Math.max(a, b) <= 0.05;
+  return close(v[0], v[1]) && close(v[2], v[3]);
+}

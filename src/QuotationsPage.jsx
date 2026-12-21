@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import './Quotations.css';
-import { blankQuote, quoteTotals, quoteProblems, plotValue, inr, sqft, areaFromDims, STATUSES, STATUS_LABEL, PAYMENT_LABEL } from './quoteCalc.js';
+import { blankQuote, quoteTotals, quoteProblems, plotValue, inr, sqft, areaFromDims, dimsLookRectangular, STATUSES, STATUS_LABEL, PAYMENT_LABEL } from './quoteCalc.js';
 import { PHONE } from './config.js';
 
 // Quotations for customers: dashboard, create / edit / revise, customer link, PDF and WhatsApp.
@@ -196,7 +196,7 @@ function QuoteEditor({ row, admin, customers, pin, employeeToken, busy, err, onC
           {d.plots.length > 0 && <div className="table-wrap"><table className="qt-plots">
             <thead><tr><th>Plot</th><th>Plot area (Sq.ft)</th><th>Road area (Sq.ft)</th><th>Facing</th><th>N</th><th>S</th><th>E</th><th>W</th><th>Value</th><th /></tr></thead>
             <tbody>{d.plots.map((p, i) => <tr key={p.id}>
-              <td><strong>{p.label}</strong>{(() => { const da = areaFromDims(p.dims); return da > 0 && Math.abs(da - (+p.area || 0)) > Math.max(5, da * 0.03)
+              <td><strong>{p.label}</strong>{(() => { const da = dimsLookRectangular(p.dims) ? areaFromDims(p.dims) : 0; return da > 0 && Math.abs(da - (+p.area || 0)) > Math.max(5, da * 0.03)
                 ? <button type="button" className="qt-check" title="Area from the N/S/E/W dimensions" onClick={() => setPlot(i, 'area', da)}>Dims ≈ {Math.round(da)} sq.ft · use</button> : null; })()}</td>
               <td><input type="number" min="0" step="any" value={p.area || ''} onChange={e => setPlot(i, 'area', Number(e.target.value))} aria-label={'Plot ' + p.label + ' area'} /></td>
               <td><input type="number" min="0" step="any" value={p.road || ''} placeholder="0" onChange={e => setPlot(i, 'road', Number(e.target.value))} aria-label={'Plot ' + p.label + ' road area'} /></td>

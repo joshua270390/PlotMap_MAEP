@@ -48,3 +48,20 @@ test('feet parsing and area from dimensions', async () => {
   assert.equal(areaFromDims({ n: "28'6\"", s: "28'6\"", e: "40'", w: '40' }), 1140);
   assert.equal(areaFromDims({ n: "36'3\"", s: "28'6\"", e: "50'", w: "50'" }), 1618.75);
 });
+
+test('rectangle check for the area hint', async () => {
+  const { dimsLookRectangular } = await import('../src/quoteCalc.js');
+  assert.equal(dimsLookRectangular({ n: "22'", s: "22'", e: '40', w: '40' }), true);
+  assert.equal(dimsLookRectangular({ n: "40.52'", s: "40'", e: '26', w: '' }), false);
+  assert.equal(dimsLookRectangular({ n: "25'", s: "30'", e: '30', w: '17' }), false);
+});
+test('Velavan Nagar: dimensions found for every side of the plots in the screenshot', async () => {
+  const { GEOMETRIES } = await import('../src/geometries.js');
+  const { makeApi, AD0 } = await import('../src/adminData.js');
+  const { plotDims } = await import('../src/shapeEdits.js');
+  const ax = makeApi(AD0(), GEOMETRIES.velavan_nagar);
+  assert.deepEqual(plotDims(ax, 6), { n: "22'", s: "22'", e: '40', w: '40' });
+  assert.deepEqual(plotDims(ax, 7), { n: "22'", s: "22'", e: '40', w: '40' });
+  assert.deepEqual(plotDims(ax, 12), { n: "22'", s: "22'", e: '36', w: '36' });
+  assert.ok(!Object.values(plotDims(ax, 2)).includes('1919'), 'a stray number is not a dimension');
+});

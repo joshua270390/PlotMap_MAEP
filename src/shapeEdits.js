@@ -339,25 +339,94 @@ export function repairLabels(ad, ax, origPlots, setDmFn) {
 }
 
 // The dimensions written around a plot, by side: { n, s, e, w } (top of the map = North). Used by Quotations.
-export function plotDims(ax, id) {
+// A side takes the nearest text that runs along it and sits beside it (inside, on the line, or just outside:
+// a label on a shared line belongs to both plots). Every match is cross-checked against the map: the text's
+// feet must fit the side's drawn length at the layout's own scale (map units per foot, the median of all
+// matches), so a boundary length or a stray number is not taken. A side with no text of its own takes the
+// text of the opposite side, or of the same side of a plot nearby, only when that side has the same length on the map.
+const feetOf = v => {
+  const s = String(v ?? '').replace(/[’′]/g, "'").replace(/[”″]/g, '"').trim();
+  const m = /^(\d+(?:\.\d+)?)\s*(?:'|ft)?\s*(?:(\d+(?:\.\d+)?)\s*(?:"|in)?)?$/i.exec(s);
+  if (!m || (!/['"]|ft|in/i.test(s) && /\./.test(m[1]))) return 0;
+  return +m[1] + (m[2] ? +m[2] / 12 : 0);
+};
+const dimsCache = new WeakMap();
+function dimsIndex(ax) {
+  if (dimsCache.has(ax.ad)) { const c = dimsCache.get(ax.ad); if (c.geometry === ax.geometry) return c; }
   const g = ax.geometry || {}, P = g.P || [];
-  const row = P.find(p => String(p[0]) === String(id)); if (!row) return { n: '', s: '', e: '', w: '' };
-  const pts = parsePts(row[3]); if (pts.length < 3) return { n: '', s: '', e: '', w: '' };
-  const plots = P.map(p => [p[0], parsePts(p[3])]);
   const textOf = l => {
     let t = '';
     if (l.kind === 'dm') t = l.d.t;
     else if (/^dl\d/.test(l.key)) { const d = (g.dimensionLabels || [])[+l.key.slice(2)] || {}; t = d.text ?? d.label ?? d.t ?? ''; }
     else if (/^lb\d/.test(l.key)) t = ((g.LB || [])[+l.key.slice(2)] || [])[0] || '';
-    return ax.textOf ? ax.textOf(l.key, String(t)) : String(t);
+    return String(ax.textOf ? ax.textOf(l.key, String(t)) : t).trim();
   };
-  const [cx, cy] = centroid(pts), out = { n: '', s: '', e: '', w: '' };
-  labelsOfPlot(mapLabels(ax), row[0], pts, plots, plots, ax.ad?.lblOwner).forEach(l => {
-    const sd = sideAlong([l.x, l.y], pts, l.r), a = pts[sd.i], b = pts[(sd.i + 1) % pts.length];
-    const mx = (a[0] + b[0]) / 2 - cx, my = (a[1] + b[1]) / 2 - cy;
-    const k = Math.abs(my) >= Math.abs(mx) ? (my < 0 ? 'n' : 's') : (mx > 0 ? 'e' : 'w');
-    const t = String(textOf(l) || '').trim();
-    if (t && !out[k]) out[k] = t;
+  const labels = mapLabels(ax).map(l => ({ ...l, text: textOf(l) })).map(l => ({ ...l, ft: feetOf(l.text) })).filter(l => l.ft > 0);
+  const plots = new Map();
+  P.forEach(row => {
+    const pts = parsePts(row[3]); if (pts.length < 3) return;
+    const lens = pts.map((a, i) => Math.hypot(pts[(i + 1) % pts.length][0] - a[0], pts[(i + 1) % pts.length][1] - a[1]));
+    const med = [...lens].sort((x, y) => x - y)[Math.floor(lens.length / 2)];
+    const reach = Math.max(18, med * 0.3), [cx, cy] = centroid(pts);
+    const sides = pts.map((a, i) => {
+      const b = pts[(i + 1) % pts.length], L = lens[i];
+      const mx = (a[0] + b[0]) / 2 - cx, my = (a[1] + b[1]) / 2 - cy;
+      const dir = Math.abs(my) >= Math.abs(mx) ? (my < 0 ? 'n' : 's') : (mx > 0 ? 'e' : 'w');
+      const side = { a, b, L, dir, ang: Math.atan2(b[1] - a[1], b[0] - a[0]), mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], cands: [] };
+      if (!L) return side;
+      const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, ang = side.ang * 180 / Math.PI;
+      labels.forEach(l => {
+        let da = Math.abs((((ang - l.r) % 180) + 180) % 180); da = Math.min(da, 180 - da);
+        if (da > 25) return;
+        const t = ((l.x - a[0]) * ux + (l.y - a[1]) * uy) / L, off = Math.abs((l.x - a[0]) * -uy + (l.y - a[1]) * ux);
+        if (t < -0.05 || t > 1.05 || off > reach) return;
+        side.cands.push({ off, text: l.text, ratio: L / l.ft });
+      });
+      side.cands.sort((x, y) => x.off - y.off);
+      return side;
+    });
+    plots.set(String(row[0]), { pts, sides });
+  });
+  // the layout's scale: median map units per foot over the nearest match of every side, kept apart for
+  // across (left-right) and up-down sides, since a traced plan is often stretched more one way than the other
+  const across = sd => Math.abs(Math.cos(sd.ang)) >= Math.abs(Math.sin(sd.ang));
+  const median = a => { a.sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : 0; };
+  const rs = { h: [], v: [] };
+  plots.forEach(p => p.sides.forEach(sd => sd.cands[0] && rs[across(sd) ? 'h' : 'v'].push(sd.cands[0].ratio)));
+  const scale = { h: median(rs.h), v: median(rs.v) };
+  plots.forEach(p => p.sides.forEach(sd => {
+    const sc = scale[across(sd) ? 'h' : 'v'], fits = c => !sc || Math.abs(c.ratio - sc) / sc < 0.18;
+    sd.text = (sd.cands.find(fits) || {}).text || '';
+  }));
+  const c = { geometry: ax.geometry, plots, scale };
+  dimsCache.set(ax.ad, c);
+  return c;
+}
+export function plotDims(ax, id) {
+  const out = { n: '', s: '', e: '', w: '' };
+  const { plots } = dimsIndex(ax), me = plots.get(String(id)); if (!me) return out;
+  const own = k => me.sides.filter(sd => sd.dir === k && sd.text).sort((x, y) => y.L - x.L)[0];
+  ['n', 's', 'e', 'w'].forEach(k => { const h = own(k); if (h) out[k] = h.text; });
+  const same = (x, y) => x && y && Math.abs(x - y) / Math.max(x, y) < 0.025;
+  const parallel = (x, y) => { let d = Math.abs(x - y) % Math.PI; d = Math.min(d, Math.PI - d); return d < 0.05; };
+  const opp = { n: 's', s: 'n', e: 'w', w: 'e' };
+  ['n', 's', 'e', 'w'].forEach(k => {
+    if (out[k]) return;
+    const side = me.sides.filter(sd => sd.dir === k).sort((x, y) => y.L - x.L)[0]; if (!side) return;
+    // 1. the opposite side of this plot, same length
+    const o = me.sides.find(sd => sd.dir === opp[k] && sd.text && same(sd.L, side.L) && parallel(sd.ang, side.ang));
+    if (o) { out[k] = o.text; return; }
+    // 2. the same-length, parallel side of a plot close by (a row of equal plots has its depth written once)
+    let best = null;
+    plots.forEach((p, pid) => {
+      if (pid === String(id)) return;
+      p.sides.forEach(sd => {
+        if (!sd.text || !same(sd.L, side.L) || !parallel(sd.ang, side.ang)) return;
+        const d = Math.hypot(sd.mid[0] - side.mid[0], sd.mid[1] - side.mid[1]);
+        if (d < side.L * 3 && (!best || d < best.d)) best = { d, text: sd.text };
+      });
+    });
+    if (best) out[k] = best.text;
   });
   return out;
 }

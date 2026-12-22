@@ -6,7 +6,6 @@ import { PHONE } from './config.js';
 // Quotations for customers: dashboard, create / edit / revise, customer link, PDF and WhatsApp.
 // Admin sees every quotation; an Employee sees only their own and their discounts wait for Admin approval.
 const FACINGS = ['', 'East', 'West', 'North', 'South', 'North-East', 'North-West', 'South-East', 'South-West'];
-const plusDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 const fmtDate = s => (s ? new Date(s).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
 const fmtTime = s => (s ? new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 export const quoteLink = row => window.location.origin + '/q/' + row.token;
@@ -58,7 +57,7 @@ export default function QuotationsPage({ pin, employeeToken }) {
   };
   return <div className="qt-page">
     <div className="page-intro"><div><h2>Quotation management</h2><p>Prepare plot quotations and share them with customers as a PDF or a link on WhatsApp.</p></div>
-      <button type="button" className="add-customer-btn" onClick={() => { setErr(''); setEdit({ data: blankQuote({ validTill: plusDays(15), contact: PHONE }) }); }}>New quotation +</button></div>
+      <button type="button" className="add-customer-btn" onClick={() => { setErr(''); setEdit({ data: blankQuote({ contact: PHONE }) }); }}>New quotation +</button></div>
     {err && <p className="qt-msg qt-err" role="alert">{err}</p>}
     {note && <p className="qt-msg qt-ok" role="status">{note}</p>}
     {admin && stats.approvals > 0 && <button type="button" className={'qt-approvals' + (st === 'approval' ? ' on' : '')} onClick={() => setSt(st === 'approval' ? 'all' : 'approval')}>{st === 'approval' ? 'Show all quotations' : '⚠ ' + stats.approvals + ' discount' + (stats.approvals > 1 ? 's' : '') + ' waiting for your approval – show'}</button>}
@@ -207,7 +206,6 @@ function QuoteEditor({ row, admin, customers, pin, employeeToken, busy, err, onC
           </div>
           <div className="qt-row three">
             <Num label="Booking advance (₹)" value={d.advance} onChange={v => set('advance', v)} />
-            <Txt label="Valid till" type="date" value={d.validTill} onChange={v => set('validTill', v)} />
           </div>
         </section>
       </div>

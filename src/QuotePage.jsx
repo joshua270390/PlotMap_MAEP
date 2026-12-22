@@ -22,7 +22,6 @@ export function QuoteDocument({ q }) {
     'Plot rate ' + rate + ' per sq ft' + (d.offer ? ' (' + d.offer.toLowerCase() + ')' : '') + '.' + (d.roadFree ? ' Road free.' : paidRoad ? ' Road area ₹' + inrPlain(d.roadRate) + ' per sq ft.' : ''),
     reg > 0 ? 'Registration charge ₹' + inrPlain(reg) + (perPlot ? ' per plot.' : '.') : '',
     t.advance > 0 ? 'Booking advance ₹' + inrPlain(t.advance) + '; balance ₹' + inrPlain(t.balance) + '.' : '',
-    d.validTill ? 'This quotation is valid till ' + ddmmyyyy(d.validTill) + '.' : '',
     'Conditions apply.',
   ].filter(Boolean);
   const cols = 4 + (anyRoad ? 1 : 0) + (paidRoad ? 1 : 0) + (perPlot ? 1 : 0);
@@ -42,7 +41,7 @@ export function QuoteDocument({ q }) {
     <h2 className="qd-title">PLOT QUOTATION</h2>
     <div className="qd-meta">
       <div>
-        <p className="qd-to">To: <b>{q.customer?.name}</b>{q.customer?.phone ? <> &nbsp;|&nbsp; Mobile: <b>{spaced(q.customer.phone)}</b></> : null}</p>
+        <p className="qd-to">Customer Name: <b>{q.customer?.name}</b>{q.customer?.phone ? <> &nbsp;|&nbsp; Mobile: <b>{spaced(q.customer.phone)}</b></> : null}</p>
         <p>Project: {d.project?.name}{d.project?.location ? ', ' + d.project.location : ''}</p>
         {(d.project?.survey || d.project?.approval) && <p>{[d.project.survey && 'S.No. ' + d.project.survey, d.project.approval].filter(Boolean).join('  |  ')}</p>}
         <p>{d.offer ? d.offer + ': ' : 'Rate: '}{rate} per sq ft{d.roadFree ? '  |  Road free' : ''}</p>

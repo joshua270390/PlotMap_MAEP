@@ -25,11 +25,11 @@ const b64 = v => Buffer.from(JSON.stringify(v)).toString('base64url');
 const empTok = (() => { const p = b64({ sub: 7, role: 'employee', exp: Math.floor(Date.now() / 1000) + 3600 }); return p + '.' + createHmac('sha256', 's3cret').update(p).digest('base64url'); })();
 const empH = { 'x-employee-token': empTok, 'Content-Type': 'application/json' };
 const call = async (fn, method, headers, body, qs = '') => { const r = await fn(new Request('https://x.test/api' + qs, { method, headers, body: body ? JSON.stringify(body) : undefined })); return { status: r.status, j: await r.json() }; };
-const data = (o = {}) => ({ customer: { name: 'Ravi', phone: '+91 98765 43210' }, project: { key: 'grace_city', name: 'Grace City' }, plots: [{ id: '12', label: '12', area: 1200, road: 200 }, { id: '13', label: '13', area: 1000, road: 180 }], plotRate: 299, roadFree: true, charges: { registration: 25000 }, advance: 50000, emiMonths: [6, 12], ...o });
+const data = (o = {}) => ({ customer: { name: 'Ravi', phone: '+91 98765 43210' }, project: { key: 'grace_city', name: 'Grace City' }, plots: [{ id: '12', label: '12', area: 1200, road: 200 }, { id: '13', label: '13', area: 1000, road: 180 }], plotRate: 299, roadFree: true, charges: { registration: 25000 }, advance: 50000, ...o });
 
 test('sign-in is required', async () => { assert.equal((await call(staff, 'GET', {})).status, 401); });
 
-test('admin creates, the customer opens and accepts', async () => {
+test('admin creates, the customer opens the read-only link', async () => {
   const s = await call(staff, 'POST', adminH, { action: 'save', data: data() });
   assert.equal(s.status, 200, JSON.stringify(s.j));
   const q = s.j.quotation;
@@ -37,8 +37,9 @@ test('admin creates, the customer opens and accepts', async () => {
   const o = await call(pub, 'GET', {}, null, '/quote?t=' + q.token);
   assert.equal(o.status, 200); assert.equal(o.j.quotation.totals.total, 682800); assert.equal(o.j.quotation.data.customer, undefined);
   assert.equal(T.quotations[0].view_count, 1);
-  const a = await call(pub, 'POST', { 'Content-Type': 'application/json' }, { t: q.token, action: 'accept', plots: ['12'], payment: 6 });
-  assert.equal(a.status, 200); assert.equal(T.quotations[0].status, 'Accepted'); assert.deepEqual(T.quotations[0].customer_response.accepted.plots, ['12']);
+  assert.equal(o.j.quotation.customer.name, 'Ravi'); assert.equal(o.j.quotation.customer.phone, '9876543210');
+  // the link is read-only: no accept / responses any more
+  assert.equal((await call(pub, 'POST', { 'Content-Type': 'application/json' }, { t: q.token, action: 'accept' })).status, 405);
   assert.equal((await call(pub, 'GET', {}, null, '/quote?t=nope')).status, 404);
 });
 

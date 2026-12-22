@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import './Quotations.css';
-import { blankQuote, quoteTotals, quoteProblems, plotValue, inr, sqft, areaFromDims, dimsLookRectangular, STATUSES, STATUS_LABEL, PAYMENT_LABEL } from './quoteCalc.js';
+import { blankQuote, quoteTotals, quoteProblems, plotValue, inr, sqft, areaFromDims, dimsLookRectangular, } from './quoteCalc.js';
 import { PHONE } from './config.js';
 
 // Quotations for customers: dashboard, create / edit / revise, customer link, PDF and WhatsApp.
@@ -17,7 +17,6 @@ export const whatsappLink = row => {
     + 'View your quotation, choose a payment option and book a site visit here:\n' + quoteLink(row) + '\n\nMary Ann Elite Properties';
   return 'https://wa.me/91' + row.phone + '?text=' + encodeURIComponent(msg);
 };
-const badge = s => 'qt-status qt-' + s.toLowerCase();
 
 export default function QuotationsPage({ pin, employeeToken }) {
   const headers = { 'Content-Type': 'application/json', ...(employeeToken ? { 'x-employee-token': employeeToken } : { 'x-admin-pin': pin }) };
@@ -44,14 +43,8 @@ export default function QuotationsPage({ pin, employeeToken }) {
     } catch (e) { setErr(e.message); return null; } finally { setBusy(false); }
   };
   const rows = data?.quotations || [];
-  const stats = useMemo(() => ({
-    total: rows.length,
-    pending: rows.filter(r => ['Draft', 'Sent', 'Negotiation'].includes(r.status)).length,
-    accepted: rows.filter(r => ['Accepted', 'Converted'].includes(r.status)).length,
-    rejected: rows.filter(r => r.status === 'Rejected').length,
-    approvals: rows.filter(r => r.discount_status === 'pending').length,
-  }), [rows]);
-  const shown = rows.filter(r => (st === 'all' || (st === 'approval' ? r.discount_status === 'pending' : r.status === st))
+  const stats = useMemo(() => ({ approvals: rows.filter(r => r.discount_status === 'pending').length }), [rows]);
+  const shown = rows.filter(r => (st !== 'approval' || r.discount_status === 'pending')
     && (!q.trim() || [r.quote_no, r.customer_name, r.phone, r.project_name, ...(r.data?.plots || []).map(p => p.label)].join(' ').toLowerCase().includes(q.trim().toLowerCase())));
 
   if (edit) return <QuoteEditor key={edit.id || 'new'} row={edit} admin={admin} customers={data?.customers || []} pin={pin} employeeToken={employeeToken} busy={busy} err={err}
@@ -62,41 +55,27 @@ export default function QuotationsPage({ pin, employeeToken }) {
   const send = async row => {
     if (row.discount_status === 'pending') { setErr('The discount on ' + row.quote_no + ' is waiting for Admin approval.'); return; }
     window.open(whatsappLink(row), '_blank', 'noopener');
-    if (row.status === 'Draft') await post({ action: 'status', id: row.id, status: 'Sent' });
   };
   return <div className="qt-page">
-    <div className="page-intro"><div><h2>Quotation management</h2><p>Prepare quotations with plot + road area, share a live link or PDF, and see when customers open and accept them.</p></div>
+    <div className="page-intro"><div><h2>Quotation management</h2><p>Prepare plot quotations and share them with customers as a PDF or a link on WhatsApp.</p></div>
       <button type="button" className="add-customer-btn" onClick={() => { setErr(''); setEdit({ data: blankQuote({ validTill: plusDays(15), contact: PHONE }) }); }}>New quotation +</button></div>
     {err && <p className="qt-msg qt-err" role="alert">{err}</p>}
     {note && <p className="qt-msg qt-ok" role="status">{note}</p>}
-    <div className="qt-stats">
-      {[['Total quotations', stats.total, 'all'], ['Pending', stats.pending, 'Sent'], ['Accepted', stats.accepted, 'Accepted'], ['Rejected', stats.rejected, 'Rejected']].map(([l, v, f]) =>
-        <button type="button" key={l} className={'qt-stat' + (st === f ? ' on' : '')} onClick={() => setSt(f)}><span>{l}</span><strong>{v}</strong></button>)}
-      {admin && stats.approvals > 0 && <button type="button" className={'qt-stat warn' + (st === 'approval' ? ' on' : '')} onClick={() => setSt('approval')}><span>Discount approvals</span><strong>{stats.approvals}</strong></button>}
-    </div>
+    {admin && stats.approvals > 0 && <button type="button" className={'qt-approvals' + (st === 'approval' ? ' on' : '')} onClick={() => setSt(st === 'approval' ? 'all' : 'approval')}>{st === 'approval' ? 'Show all quotations' : '⚠ ' + stats.approvals + ' discount' + (stats.approvals > 1 ? 's' : '') + ' waiting for your approval – show'}</button>}
     <section className="table-card">
       <div className="table-toolbar">
         <label className="search-field"><span>⌕</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search quotation no, customer, mobile, plot" /></label>
-        <select className="filter-select" value={st} onChange={e => setSt(e.target.value)} aria-label="Status filter">
-          <option value="all">All statuses</option>{STATUSES.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}<option value="approval">Discount waiting approval</option>
-        </select>
       </div>
       <div className="table-wrap"><table className="data-table qt-table">
-        <thead><tr><th>Quotation</th><th>Customer</th><th>Project / plots</th><th>Total</th><th>Status</th><th>Customer</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Quotation</th><th>Customer</th><th>Project / plots</th><th>Total</th><th>Actions</th></tr></thead>
         <tbody>
-          {!data && <tr><td colSpan="7" className="table-state">Loading…</td></tr>}
-          {data && !shown.length && <tr><td colSpan="7" className="empty-cell">{rows.length ? 'No quotation matches.' : 'No quotations yet. Click “New quotation +”.'}</td></tr>}
+          {!data && <tr><td colSpan="5" className="table-state">Loading…</td></tr>}
+          {data && !shown.length && <tr><td colSpan="5" className="empty-cell">{rows.length ? 'No quotation matches.' : 'No quotations yet. Click “New quotation +”.'}</td></tr>}
           {shown.map(r => <tr key={r.id}>
             <td><strong>{r.quote_no}</strong>{r.revision > 1 && <small className="qt-rev">Rev {r.revision}</small>}<small>{fmtDate(r.created_at)}{admin && r.created_by !== 'admin' ? ' · ' + r.created_by : ''}</small></td>
             <td><strong>{r.customer_name}</strong><small>{r.phone}</small></td>
             <td>{r.project_name}<small>Plot {(r.data?.plots || []).map(p => p.label).join(', ')}</small></td>
             <td><strong>{inr(r.total_amount)}</strong>{Number(r.discount_amount) > 0 && <small className={r.discount_status === 'pending' ? 'qt-warn' : ''}>Discount {inr(r.discount_amount)}{r.discount_status === 'pending' ? ' · waiting approval' : ''}</small>}</td>
-            <td><select className={badge(r.status)} value={r.status} disabled={busy} onChange={e => post({ action: 'status', id: r.id, status: e.target.value })} aria-label={'Status of ' + r.quote_no}>
-              {STATUSES.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select></td>
-            <td>{r.view_count ? <span className="qt-seen">👁 {r.view_count}× · {fmtTime(r.viewed_at)}</span> : <small>Not opened</small>}
-              {r.customer_response?.accepted && <small className="qt-good">✅ Accepted {fmtTime(r.customer_response.accepted.at)}</small>}
-              {r.customer_response?.siteVisit && <small>📅 Site visit {fmtDate(r.customer_response.siteVisit.date)}</small>}
-              {r.customer_response?.emiRequest && <small>💰 Asked for EMI details</small>}</td>
             <td><div className="qt-actions">
               <button type="button" className="edit-btn" onClick={() => { setErr(''); setEdit(r); }}>Edit</button>
               <button type="button" className="qt-btn wa" onClick={() => send(r)} title="Send on WhatsApp">WhatsApp</button>
@@ -120,15 +99,13 @@ export default function QuotationsPage({ pin, employeeToken }) {
 }
 
 function QuoteInfo({ row, onClose, onSend, onCopy }) {
-  const res = row.customer_response || {};
   const items = [...(row.history || []).map(h => ({ at: h.at, text: (h.event || ('revision ' + h.revision + ' saved')) + (h.by ? ' · ' + h.by : '') })),
-    ...(res.events || []).map(e => ({ at: e.at, text: 'Customer: ' + e.event }))].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
   return <div className="edit-overlay" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}><section className="edit-modal qt-info" role="dialog" aria-modal="true">
     <button type="button" className="modal-close" onClick={onClose}>×</button>
     <p className="eyebrow">QUOTATION {row.quote_no}</p><h2>{row.customer_name}</h2>
     <p className="modal-copy">{row.project_name} · Plot {(row.data?.plots || []).map(p => p.label).join(', ')} · {inr(row.total_amount)}</p>
     <div className="qt-info-actions"><button type="button" className="qt-btn wa" onClick={() => onSend(row)}>Send on WhatsApp</button><button type="button" className="qt-btn" onClick={() => onCopy(row)}>Copy customer link</button><a className="qt-btn" href={'/q/' + row.token + '?print=1&preview=1'} target="_blank" rel="noopener">Download PDF</a></div>
-    {res.plots?.length > 0 && <p className="qt-small">Customer picked plot {res.plots.map(id => (row.data.plots.find(p => String(p.id) === id) || {}).label || id).join(', ')} · {PAYMENT_LABEL(res.payment || 0)}</p>}
     <ul className="qt-history">{items.map((h, i) => <li key={i}><span>{fmtTime(h.at)}</span>{h.text}</li>)}{!items.length && <li>No history yet.</li>}</ul>
   </section></div>;
 }
@@ -189,7 +166,7 @@ function QuoteEditor({ row, admin, customers, pin, employeeToken, busy, err, onC
           <div className="qt-row three">
             <Txt label="Survey number" value={d.project.survey} onChange={v => set('project.survey', v)} />
             <Txt label="DTCP / RERA approval no." value={d.project.approval} onChange={v => set('project.approval', v)} />
-            <Txt label="Road width" value={d.project.roadWidth} onChange={v => set('project.roadWidth', v)} placeholder="e.g. 20 ft" />
+            <Txt label="📞 Contact number (on the quotation link)" value={d.contact} onChange={v => set('contact', v)} />
           </div>
         </section>
         <section className="qt-card"><h3>Plots <small>{d.plots.length ? d.plots.length + ' added' : 'add one or more'}</small></h3>
@@ -220,10 +197,12 @@ function QuoteEditor({ row, admin, customers, pin, employeeToken, busy, err, onC
           <div className="qt-row three">
             <Num label="Plot rate / Sq.ft (₹)" value={d.plotRate} onChange={v => set('plotRate', v)} />
             <label className="qt-field">Road<select value={d.roadFree ? 'free' : 'paid'} onChange={e => set('roadFree', e.target.value === 'free')}><option value="free">Road free</option><option value="paid">Road charged</option></select></label>
-            {!d.roadFree && <Num label="Road rate / Sq.ft (₹)" value={d.roadRate} onChange={v => set('roadRate', v)} />}
+            {!d.roadFree ? <Num label="Road rate / Sq.ft (₹)" value={d.roadRate} onChange={v => set('roadRate', v)} />
+              : <Txt label="Offer name (optional)" value={d.offer} onChange={v => set('offer', v)} placeholder="e.g. Pre-launch offer" />}
           </div>
+          {!d.roadFree && <Txt label="Offer name (optional)" value={d.offer} onChange={v => set('offer', v)} placeholder="e.g. Pre-launch offer" />}
           <div className="qt-row four">
-            <Num label="Registration (₹)" value={d.charges.registration} onChange={v => set('charges.registration', v)} />
+            <Num label={d.regPerPlot ? 'Registration per plot (₹)' : 'Registration (₹)'} value={d.charges.registration} onChange={v => set('charges.registration', v)} />
             <Num label="Documentation (₹)" value={d.charges.documentation} onChange={v => set('charges.documentation', v)} />
             <Num label="Development (₹)" value={d.charges.development} onChange={v => set('charges.development', v)} />
             <Num label="Other charges (₹)" value={d.charges.other} onChange={v => set('charges.other', v)} />
@@ -232,23 +211,6 @@ function QuoteEditor({ row, admin, customers, pin, employeeToken, busy, err, onC
             <Num label="Discount (₹)" value={d.discount} onChange={v => set('discount', v)} hint={!admin && d.discount > 0 ? 'Needs Admin approval before it can be sent.' : ''} />
             <Num label="Booking advance (₹)" value={d.advance} onChange={v => set('advance', v)} />
             <Txt label="Valid till" type="date" value={d.validTill} onChange={v => set('validTill', v)} />
-          </div>
-          <div className="qt-field">Payment options for the customer
-            <div className="qt-checks"><label><input type="checkbox" checked disabled /> Full payment</label>
-              {[3, 6, 12, 24].map(m => <label key={m}><input type="checkbox" checked={emiOn(m)} onChange={e => set('emiMonths', (e.target.checked ? [...d.emiMonths, m] : d.emiMonths.filter(x => x !== m)).sort((a, b) => a - b))} /> {m} months EMI</label>)}</div></div>
-        </section>
-        <section className="qt-card"><h3>Links on the customer page &amp; PDF</h3>
-          <div className="qt-row">
-            <Txt label="📍 Google Maps location" value={d.links.map} onChange={v => set('links.map', v)} placeholder="https://maps.app.goo.gl/…" />
-            <Txt label="🎬 Site video" value={d.links.video} onChange={v => set('links.video', v)} placeholder="https://…" />
-          </div>
-          <div className="qt-row">
-            <Txt label="🗺️ Approved layout plan" value={d.links.layout} onChange={v => set('links.layout', v)} placeholder={'Empty = this project\u2019s plot map'} />
-            <Txt label="📷 Site photos" value={d.links.photos} onChange={v => set('links.photos', v)} placeholder="https://…" />
-          </div>
-          <div className="qt-row">
-            <Txt label="📞 Contact number" value={d.contact} onChange={v => set('contact', v)} />
-            <label className="qt-field">Note to the customer<textarea rows="2" value={d.notes} onChange={e => set('notes', e.target.value)} placeholder="Optional (shown on the quotation)" /></label>
           </div>
         </section>
       </div>
@@ -261,12 +223,12 @@ function QuoteEditor({ row, admin, customers, pin, employeeToken, busy, err, onC
           <dt>Total area</dt><dd><b>{sqft(t.totalArea)}</b><small>{t.cents} cents · {t.acres} acre</small></dd>
           <dt>Land value</dt><dd>{inr(t.landValue)}</dd>
           <dt>Road charges</dt><dd>{d.roadFree ? 'Road free' : inr(t.roadValue)}</dd>
-          <dt>Registration &amp; other</dt><dd>{inr(t.charges)}</dd>
+          <dt>Registration{d.regPerPlot && t.count > 1 ? ' (' + t.count + ' plots)' : ''}</dt><dd>{inr(t.registration)}</dd>
+          {t.charges - t.registration > 0 && <><dt>Other charges</dt><dd>{inr(t.charges - t.registration)}</dd></>}
           <dt>Discount</dt><dd>− {inr(t.discount)}</dd>
           <dt className="big">Total quotation</dt><dd className="big">{inr(t.total)}</dd>
           <dt>Booking advance</dt><dd>{inr(t.advance)}</dd>
           <dt>Balance</dt><dd><b>{inr(t.balance)}</b></dd>
-          {t.emi.map(e => <Fragment key={e.months}><dt>{e.months} months EMI</dt><dd>{inr(e.amount)} / month</dd></Fragment>)}
         </dl>
         <div className="qt-save">
           <button type="button" className="primary-btn" disabled={busy} onClick={() => save({})}>{busy ? 'Saving…' : row.id ? 'Save changes' : 'Save quotation'}</button>

@@ -23,7 +23,6 @@ async function whoIs(request, c) {
 function clean(d = {}) {
   const s = (v, n = 200) => String(v ?? "").trim().slice(0, n);
   const n = v => { const x = Number(v); return Number.isFinite(x) && x > 0 ? Math.round(x * 100) / 100 : 0; };
-  const url = v => { const t = s(v, 500); return /^https?:\/\//i.test(t) ? t : ""; };
   return {
     customer: { name: s(d.customer?.name, 120), phone: normalizeIndianMobile(d.customer?.phone), address: s(d.customer?.address, 300) },
     project: { key: s(d.project?.key, 80), name: s(d.project?.name, 120), location: s(d.project?.location, 200), survey: s(d.project?.survey, 120), approval: s(d.project?.approval, 120), roadWidth: s(d.project?.roadWidth, 60) },
@@ -31,14 +30,12 @@ function clean(d = {}) {
       id: s(p.id, 20), label: s(p.label, 20), area: n(p.area), road: n(p.road), facing: s(p.facing, 20),
       dims: { n: s(p.dims?.n, 20), s: s(p.dims?.s, 20), e: s(p.dims?.e, 20), w: s(p.dims?.w, 20) },
     })),
-    plotRate: n(d.plotRate), roadRate: n(d.roadRate), roadFree: d.roadFree !== false,
+    plotRate: n(d.plotRate), roadRate: n(d.roadRate), roadFree: d.roadFree !== false, offer: s(d.offer, 80), regPerPlot: d.regPerPlot === true,
     charges: { registration: n(d.charges?.registration), documentation: n(d.charges?.documentation), development: n(d.charges?.development), other: n(d.charges?.other) },
     discount: n(d.discount), advance: n(d.advance),
     emiMonths: (Array.isArray(d.emiMonths) ? d.emiMonths : []).map(Number).filter(m => Number.isInteger(m) && m >= 1 && m <= 120).slice(0, 6),
     validTill: /^\d{4}-\d{2}-\d{2}$/.test(String(d.validTill || "")) ? d.validTill : "",
-    links: { map: url(d.links?.map), video: url(d.links?.video), layout: url(d.links?.layout), photos: url(d.links?.photos) },
     contact: s(d.contact, 40),
-    notes: s(d.notes, 1500),
   };
 }
 

@@ -8,7 +8,7 @@ const q = blankQuote({
   plots: [{ id: 12, label: '12', area: 1200, road: 200 }, { id: 13, label: '13', area: 1000, road: 180 }],
   plotRate: 299, roadRate: 0, roadFree: true,
   charges: { registration: 25000, documentation: 0, development: 0, other: 0 },
-  discount: 0, advance: 50000,
+  discount: 0, advance: 50000, regPerPlot: false, emiMonths: [6, 12],
 });
 
 test('plot + road areas, cents and road free totals (ChatGPT sample: 2 plots)', () => {
@@ -64,4 +64,18 @@ test('Velavan Nagar: dimensions found for every side of the plots in the screens
   assert.deepEqual(plotDims(ax, 7), { n: "22'", s: "22'", e: '40', w: '40' });
   assert.deepEqual(plotDims(ax, 12), { n: "22'", s: "22'", e: '36', w: '36' });
   assert.ok(!Object.values(plotDims(ax, 2)).includes('1919'), 'a stray number is not a dimension');
+});
+
+test('registration per plot, amount in words, size text (reference quotation: plot 143)', async () => {
+  const { amountInWords, sizeText } = await import('../src/quoteCalc.js');
+  const one = blankQuote({ plots: [{ id: '143', label: '143', area: 880 }], plotRate: 299, charges: { registration: 25000 } });
+  assert.equal(quoteTotals(one).total, 288120);
+  assert.equal(amountInWords(288120), 'Rupees Two Lakh Eighty-Eight Thousand One Hundred Twenty Only');
+  assert.equal(amountInWords(9082000), 'Rupees Ninety Lakh Eighty-Two Thousand Only');
+  assert.equal(amountInWords(123456789), 'Rupees Twelve Crore Thirty-Four Lakh Fifty-Six Thousand Seven Hundred Eighty-Nine Only');
+  assert.equal(sizeText({ n: "22'", s: "22'", e: '40', w: '40' }), '22 × 40');
+  assert.equal(sizeText({ n: "28'6\"", e: "40'" }), "28'6\" × 40");
+  const two = { ...one, plots: [...one.plots, { id: '144', label: '144', area: 880 }] };
+  assert.equal(quoteTotals(two).registration, 50000);
+  assert.equal(quoteTotals({ ...two, regPerPlot: false }).registration, 25000);
 });

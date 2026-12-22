@@ -166,7 +166,7 @@ function QuoteEditor({ row, admin, customers, pin, employeeToken, busy, err, onC
           <div className="qt-row three">
             <Txt label="Survey number" value={d.project.survey} onChange={v => set('project.survey', v)} />
             <Txt label="DTCP / RERA approval no." value={d.project.approval} onChange={v => set('project.approval', v)} />
-            <Txt label="📞 Contact number (on the quotation link)" value={d.contact} onChange={v => set('contact', v)} />
+            <Txt label="📞 Contact number" value={d.contact} onChange={v => set('contact', v)} />
           </div>
         </section>
         <section className="qt-card"><h3>Plots <small>{d.plots.length ? d.plots.length + ' added' : 'add one or more'}</small></h3>

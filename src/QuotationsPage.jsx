@@ -118,7 +118,8 @@ function Txt({ label, value, onChange, ...rest }) {
 }
 
 function QuoteEditor({ row, admin, customers, pin, employeeToken, busy, err, onCancel, onSave }) {
-  const [d, setD] = useState(() => JSON.parse(JSON.stringify(row.data)));
+  // Other charges, discount and offer name are no longer used: older quotations open with them cleared.
+  const [d, setD] = useState(() => { const x = JSON.parse(JSON.stringify(row.data)); x.offer = ''; x.discount = 0; x.charges = { ...(x.charges || {}), other: 0 }; return x; });
   const [projects, setProjects] = useState([]), [plots, setPlots] = useState(null), [plotErr, setPlotErr] = useState(''), [find, setFind] = useState(''), [tried, setTried] = useState(false);
   const set = (path, v) => setD(o => { const n = JSON.parse(JSON.stringify(o)); const k = path.split('.'); let t = n; k.slice(0, -1).forEach(x => { t = t[x] = t[x] || {}; }); t[k[k.length - 1]] = v; return n; });
   const mod = useMemo(() => import('./quotePlots.js'), []);
@@ -197,18 +198,14 @@ function QuoteEditor({ row, admin, customers, pin, employeeToken, busy, err, onC
           <div className="qt-row three">
             <Num label="Plot rate / Sq.ft (₹)" value={d.plotRate} onChange={v => set('plotRate', v)} />
             <label className="qt-field">Road<select value={d.roadFree ? 'free' : 'paid'} onChange={e => set('roadFree', e.target.value === 'free')}><option value="free">Road free</option><option value="paid">Road charged</option></select></label>
-            {!d.roadFree ? <Num label="Road rate / Sq.ft (₹)" value={d.roadRate} onChange={v => set('roadRate', v)} />
-              : <Txt label="Offer name (optional)" value={d.offer} onChange={v => set('offer', v)} placeholder="e.g. Pre-launch offer" />}
+            {!d.roadFree && <Num label="Road rate / Sq.ft (₹)" value={d.roadRate} onChange={v => set('roadRate', v)} />}
           </div>
-          {!d.roadFree && <Txt label="Offer name (optional)" value={d.offer} onChange={v => set('offer', v)} placeholder="e.g. Pre-launch offer" />}
-          <div className="qt-row four">
+          <div className="qt-row three">
             <Num label={d.regPerPlot ? 'Registration per plot (₹)' : 'Registration (₹)'} value={d.charges.registration} onChange={v => set('charges.registration', v)} />
             <Num label="Documentation (₹)" value={d.charges.documentation} onChange={v => set('charges.documentation', v)} />
             <Num label="Development (₹)" value={d.charges.development} onChange={v => set('charges.development', v)} />
-            <Num label="Other charges (₹)" value={d.charges.other} onChange={v => set('charges.other', v)} />
           </div>
           <div className="qt-row three">
-            <Num label="Discount (₹)" value={d.discount} onChange={v => set('discount', v)} hint={!admin && d.discount > 0 ? 'Needs Admin approval before it can be sent.' : ''} />
             <Num label="Booking advance (₹)" value={d.advance} onChange={v => set('advance', v)} />
             <Txt label="Valid till" type="date" value={d.validTill} onChange={v => set('validTill', v)} />
           </div>
@@ -225,7 +222,6 @@ function QuoteEditor({ row, admin, customers, pin, employeeToken, busy, err, onC
           <dt>Road charges</dt><dd>{d.roadFree ? 'Road free' : inr(t.roadValue)}</dd>
           <dt>Registration{d.regPerPlot && t.count > 1 ? ' (' + t.count + ' plots)' : ''}</dt><dd>{inr(t.registration)}</dd>
           {t.charges - t.registration > 0 && <><dt>Other charges</dt><dd>{inr(t.charges - t.registration)}</dd></>}
-          <dt>Discount</dt><dd>− {inr(t.discount)}</dd>
           <dt className="big">Total quotation</dt><dd className="big">{inr(t.total)}</dd>
           <dt>Booking advance</dt><dd>{inr(t.advance)}</dd>
           <dt>Balance</dt><dd><b>{inr(t.balance)}</b></dd>

@@ -24,7 +24,7 @@ export function QuoteDocument({ q }) {
     t.advance > 0 ? 'Booking advance ₹' + inrPlain(t.advance) + '; balance ₹' + inrPlain(t.balance) + '.' : '',
     'Conditions apply.',
   ].filter(Boolean);
-  const cols = 4 + (anyRoad ? 1 : 0) + (paidRoad ? 1 : 0) + (perPlot ? 1 : 0);
+  const cols = 3 + (anyRoad ? 1 : 0) + (perPlot ? 1 : 0);
   return <article className="qd">
     <div className="qd-head">
       <img src="/mary-ann-quote-logo.png" alt="Mary Ann Elite Properties" />
@@ -49,12 +49,12 @@ export function QuoteDocument({ q }) {
       <div className="qd-date"><p>Date: {ddmmyyyy(q.updated_at || q.created_at)}</p><p className="qd-no">{q.quote_no}{q.revision > 1 ? ' (Rev ' + q.revision + ')' : ''}</p></div>
     </div>
     <div className="qd-tablewrap"><table className="qd-table">
-      <thead><tr><th>Plot No.</th><th>Size (ft)</th><th>Area (sq ft)</th>{anyRoad && <th>Road area</th>}<th>Plot Cost @ {rate}</th>{paidRoad && <th>Road @ ₹{inrPlain(d.roadRate)}</th>}{perPlot && <th>Registration</th>}<th>Total</th></tr></thead>
-      <tbody>{plots.map(p => { const v = plotValue(d, p); return <tr key={p.id}>
+      <thead><tr><th>Plot No.</th><th>Size (ft)</th><th>Area (sq ft)</th>{anyRoad && <th>Road area</th>}{perPlot && <th>Registration</th>}<th>Total</th></tr></thead>
+      <tbody>{plots.map(p => <tr key={p.id}>
         <td>{p.label}</td><td>{sizeText(p.dims)}</td><td>{inrPlain(p.area)}</td>{anyRoad && <td>{inrPlain(p.road)}</td>}
-        <td className="r">{inrPlain(v.land)}</td>{paidRoad && <td className="r">{inrPlain(v.road)}</td>}{perPlot && <td className="r">{inrPlain(reg)}</td>}<td className="r">{inrPlain(rowTotal(p))}</td></tr>; })}</tbody>
+{perPlot && <td className="r">{inrPlain(reg)}</td>}<td className="r">{inrPlain(rowTotal(p))}</td></tr>)}</tbody>
       <tfoot>
-        <tr className="qd-total"><td colSpan="2">TOTAL</td><td>{inrPlain(t.plotArea)}</td>{anyRoad && <td>{inrPlain(t.roadArea)}</td>}<td className="r">{inrPlain(t.landValue)}</td>{paidRoad && <td className="r">{inrPlain(t.roadValue)}</td>}{perPlot && <td className="r">{inrPlain(t.registration)}</td>}<td className="r">{hasMore ? inrPlain(subTotal) : '₹' + inrPlain(t.total)}</td></tr>
+        <tr className="qd-total"><td colSpan="2">TOTAL</td><td>{inrPlain(t.plotArea)}</td>{anyRoad && <td>{inrPlain(t.roadArea)}</td>}{perPlot && <td className="r">{inrPlain(t.registration)}</td>}<td className="r">{hasMore ? inrPlain(subTotal) : '₹' + inrPlain(t.total)}</td></tr>
         {extras.map(([l, v]) => <tr key={l} className="qd-extra"><td colSpan={cols}>{l}</td><td className="r">{inrPlain(v)}</td></tr>)}
         {t.discount > 0 && <tr className="qd-extra"><td colSpan={cols}>Discount</td><td className="r">− {inrPlain(t.discount)}</td></tr>}
         {hasMore && <tr className="qd-total"><td colSpan={cols}>GRAND TOTAL</td><td className="r">₹{inrPlain(t.total)}</td></tr>}

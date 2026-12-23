@@ -52,6 +52,11 @@ with sync_playwright() as p:
     check(pg.get_by_placeholder('Type or pick from Bookings').input_value() == 'Ravi Kumar', 'customer name fills from Bookings by mobile number')
     pg.locator('.qt-field select').first.select_option('grace_city'); pg.wait_for_timeout(2500)
     chips = pg.locator('.qt-chip'); check(chips.count() > 20, f'Grace City plots load in the picker ({chips.count()})')
+    pg.get_by_label('Find plot number').fill('12'); pg.wait_for_timeout(200)
+    sold = pg.locator('.qt-chip', has=pg.locator('b', has_text=re.compile(r'^12$'))).first
+    check(sold.is_disabled(), 'a sold plot (12) cannot be clicked')
+    sold.click(force=True); pg.wait_for_timeout(200)
+    check(pg.locator('.qt-plots tbody tr').count() == 0, 'clicking a sold plot does not add it')
     pg.get_by_label('Find plot number').fill('15'); pg.wait_for_timeout(200)
     pg.locator('.qt-chip', has=pg.locator('b', has_text=re.compile(r'^15$'))).first.click()
     pg.get_by_label('Find plot number').fill('16'); pg.wait_for_timeout(200)

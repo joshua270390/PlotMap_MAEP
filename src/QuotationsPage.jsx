@@ -187,7 +187,7 @@ function QuoteEditor({ row, admin, customers, pin, employeeToken, busy, err, onC
             : !plots ? <p className="qt-small">Loading plots…</p>
             : <div className="qt-picker">
               <label className="search-field"><span>⌕</span><input value={find} onChange={e => setFind(e.target.value)} placeholder="Find plot number" aria-label="Find plot number" /></label>
-              <div className="qt-chips">{list.map(p => <button type="button" key={p.id} className={'qt-chip s-' + p.status.toLowerCase()} onClick={() => addPlot(p)} title={p.status + ' · ' + sqft(p.area)}>
+              <div className="qt-chips">{list.map(p => <button type="button" key={p.id} className={'qt-chip s-' + p.status.toLowerCase()} disabled={p.status === 'Sold'} onClick={() => p.status !== 'Sold' && addPlot(p)} title={p.status === 'Sold' ? 'Plot ' + p.label + ' is sold – it cannot be added to a quotation' : p.status + ' · ' + sqft(p.area)}>
                 <b>{p.label}</b><span>{p.area ? Math.round(p.area) + ' sq.ft' : 'no area'}{p.fromDims ? '*' : ''}</span>{p.status !== 'Available' && <em>{p.status}</em>}</button>)}
                 {!list.length && <span className="qt-small">No plot matches.</span>}</div>
               {(plots || []).some(p => p.fromDims) && <p className="qt-small">* No Sq.ft on the map for this plot: area worked out from its N/S/E/W dimensions. Please check it.</p>}

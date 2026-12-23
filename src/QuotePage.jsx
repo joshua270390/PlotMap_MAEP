@@ -13,9 +13,13 @@ export function QuoteDocument({ q }) {
   const d = q.data || {}, plots = d.plots || [], t = quoteTotals(d), c = d.charges || {};
   const anyRoad = plots.some(p => +p.road > 0), paidRoad = !d.roadFree && anyRoad, perPlot = !!d.regPerPlot;
   const reg = +c.registration || 0;
-  const rowTotal = p => plotValue(d, p).total + (perPlot ? reg : 0);
-  const extras = [['Documentation charges', +c.documentation], ['Development charges', +c.development], ['Other charges', +c.other], ...(perPlot ? [] : [['Registration', reg]])].filter(x => x[1] > 0);
-  const subTotal = plots.reduce((s, p) => s + rowTotal(p), 0);
+  // Registration always has its own column. Older quotations have one registration amount: it is shared
+  // equally between the plots (the last plot takes any rupee left over), so the totals stay the same.
+  const regOf = i => (perPlot ? reg : i < plots.length - 1 ? Math.floor(reg / plots.length) : reg - Math.floor(reg / plots.length) * (plots.length - 1));
+  const showReg = reg > 0;
+  const rowTotal = (p, i) => plotValue(d, p).total + (showReg ? regOf(i) : 0);
+  const extras = [['Documentation charges', +c.documentation], ['Development charges', +c.development], ['Other charges', +c.other], ].filter(x => x[1] > 0);
+  const subTotal = plots.reduce((s, p, i) => s + rowTotal(p, i), 0);
   const hasMore = extras.length > 0 || t.discount > 0;
   const rate = '₹' + inrPlain(d.plotRate);
   const notes = [
@@ -24,7 +28,7 @@ export function QuoteDocument({ q }) {
     t.advance > 0 ? 'Booking advance ₹' + inrPlain(t.advance) + '; balance ₹' + inrPlain(t.balance) + '.' : '',
     'Conditions apply.',
   ].filter(Boolean);
-  const cols = 3 + (anyRoad ? 1 : 0) + (perPlot ? 1 : 0);
+  const cols = 3 + (anyRoad ? 1 : 0) + (showReg ? 1 : 0);
   return <article className="qd">
     <div className="qd-head">
       <img src="/mary-ann-quote-logo.png" alt="Mary Ann Elite Properties" />
@@ -49,12 +53,12 @@ export function QuoteDocument({ q }) {
       <div className="qd-date"><p>Date: {ddmmyyyy(q.updated_at || q.created_at)}</p><p className="qd-no">{q.quote_no}{q.revision > 1 ? ' (Rev ' + q.revision + ')' : ''}</p></div>
     </div>
     <div className="qd-tablewrap"><table className="qd-table">
-      <thead><tr><th>Plot No.</th><th>Size (ft)</th><th>Area (sq ft)</th>{anyRoad && <th>Road area</th>}{perPlot && <th>Registration</th>}<th>Total</th></tr></thead>
-      <tbody>{plots.map(p => <tr key={p.id}>
+      <thead><tr><th>Plot No.</th><th>Size (ft)</th><th>Area (sq ft)</th>{anyRoad && <th>Road area</th>}{showReg && <th className="r">Registration</th>}<th className="r">Total</th></tr></thead>
+      <tbody>{plots.map((p, i) => <tr key={p.id}>
         <td>{p.label}</td><td>{sizeText(p.dims)}</td><td>{inrPlain(p.area)}</td>{anyRoad && <td>{inrPlain(p.road)}</td>}
-{perPlot && <td className="r">{inrPlain(reg)}</td>}<td className="r">{inrPlain(rowTotal(p))}</td></tr>)}</tbody>
+{showReg && <td className="r">{inrPlain(regOf(i))}</td>}<td className="r">{inrPlain(rowTotal(p, i))}</td></tr>)}</tbody>
       <tfoot>
-        <tr className="qd-total"><td colSpan="2">TOTAL</td><td>{inrPlain(t.plotArea)}</td>{anyRoad && <td>{inrPlain(t.roadArea)}</td>}{perPlot && <td className="r">{inrPlain(t.registration)}</td>}<td className="r">{hasMore ? inrPlain(subTotal) : '₹' + inrPlain(t.total)}</td></tr>
+        <tr className="qd-total"><td colSpan="2">TOTAL</td><td>{inrPlain(t.plotArea)}</td>{anyRoad && <td>{inrPlain(t.roadArea)}</td>}{showReg && <td className="r">{inrPlain(t.registration)}</td>}<td className="r">{hasMore ? inrPlain(subTotal) : '₹' + inrPlain(t.total)}</td></tr>
         {extras.map(([l, v]) => <tr key={l} className="qd-extra"><td colSpan={cols}>{l}</td><td className="r">{inrPlain(v)}</td></tr>)}
         {t.discount > 0 && <tr className="qd-extra"><td colSpan={cols}>Discount</td><td className="r">− {inrPlain(t.discount)}</td></tr>}
         {hasMore && <tr className="qd-total"><td colSpan={cols}>GRAND TOTAL</td><td className="r">₹{inrPlain(t.total)}</td></tr>}

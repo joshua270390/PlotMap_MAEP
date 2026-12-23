@@ -97,6 +97,10 @@ with sync_playwright() as p:
     check('valid till' not in txt.lower(), 'no valid-till note')
     heads = cp.locator('.qd-table th').all_inner_texts()
     check(not any(h.startswith('Plot Cost') or h.startswith('Road @') for h in heads), f'no Plot Cost / Road @ columns {heads}')
+    heads_al = cp.evaluate("[...document.querySelectorAll('.qd-table thead th')].map(th => getComputedStyle(th).textAlign)")
+    cells_al = cp.evaluate("[...document.querySelectorAll('.qd-table tbody tr:first-child td')].map(td => getComputedStyle(td).textAlign)")
+    check(heads_al == cells_al, f'column headings line up with the values {heads_al} / {cells_al}')
+    check(heads[-2:] == ['Registration', 'Total'], 'Registration column just before Total')
     wf = cp.evaluate("parseFloat(getComputedStyle(document.querySelector('.qd-words')).fontSize)")
     check(wf >= 16, f'amount in words in a bigger font ({wf}px)')
     fs = cp.evaluate("parseFloat(getComputedStyle(document.querySelector('.qd-notes li')).fontSize)")
@@ -105,6 +109,12 @@ with sync_playwright() as p:
     check('Rate: ₹299 per sq ft' in txt and 'Road free' in txt, 'rate line like the company quotation')
     check('Amount in words:' in txt and 'Rupees' in txt, 'amount in words')
     check('Accept' not in txt and cp.get_by_role('button', name=re.compile('Accept')).count() == 0, 'no accept on the customer page')
+    # an older quotation with one registration amount (₹50,000 for 2 plots): still a column, shared 25,000 + 25,000
+    old = DB['q'][-1]['data']; old['regPerPlot'] = False; old['charges']['registration'] = 50000
+    cp.reload(); cp.wait_for_timeout(1500)
+    regs = cp.locator('.qd-table tbody tr td:nth-last-child(2)').all_inner_texts()
+    check(regs == ['25,000', '25,000'] and cp.locator('.qd-extra').count() == 0, f'older quotation: registration shown in the column, shared per plot {regs}')
+    old['regPerPlot'] = True; old['charges']['registration'] = 25000; cp.reload(); cp.wait_for_timeout(1200)
     cp.mouse.move(200, 400); cp.mouse.wheel(0, 1500); cp.wait_for_timeout(400)
     check(cp.evaluate('window.scrollY') > 300, f"customer page scrolls ({cp.evaluate('window.scrollY')})")
     pp = ctx.new_page(); pp.set_viewport_size({'width': 900, 'height': 1200}); pp.route('**/*', route); pp.add_init_script('window.print = () => { window.__printed = true; }')

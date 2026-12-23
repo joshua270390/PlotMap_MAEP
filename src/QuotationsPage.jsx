@@ -150,11 +150,9 @@ function QuoteEditor({ row, admin, customers, pin, employeeToken, busy, err, onC
       <div className="qt-form">
         <section className="qt-card"><h3>Customer</h3>
           <div className="qt-row">
-            <label className="qt-field">Customer name<input list="qt-customers" value={d.customer.name} onChange={e => { set('customer.name', e.target.value); pickCustomer(e.target.value); }} placeholder="Type or pick from Bookings" /></label>
-            <label className="qt-field">Mobile number<input list="qt-phones" inputMode="tel" value={d.customer.phone} onChange={e => { set('customer.phone', e.target.value); pickCustomer(e.target.value); }} placeholder="10-digit mobile" /></label>
+            <label className="qt-field">Customer name<input autoComplete="off" value={d.customer.name} onChange={e => { set('customer.name', e.target.value); pickCustomer(e.target.value); }} placeholder="Customer name" /></label>
+            <label className="qt-field">Mobile number<input autoComplete="off" inputMode="tel" value={d.customer.phone} onChange={e => { set('customer.phone', e.target.value); pickCustomer(e.target.value); }} placeholder="10-digit mobile" /></label>
           </div>
-          <datalist id="qt-customers">{customers.slice(0, 500).map(c => <option key={c.phone} value={c.name}>{c.phone}</option>)}</datalist>
-          <datalist id="qt-phones">{customers.slice(0, 500).map(c => <option key={c.phone} value={c.phone}>{c.name}</option>)}</datalist>
           <Txt label="Address" value={d.customer.address} onChange={v => set('customer.address', v)} placeholder="Optional" />
         </section>
         <section className="qt-card"><h3>Project</h3>

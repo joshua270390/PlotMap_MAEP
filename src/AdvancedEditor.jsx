@@ -211,7 +211,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
         // General = size + typography + colours/backgrounds, a divider, then position; Box Model = margin/padding/border;
         // Decorations removed; Extra has custom class / id / style; Flex layout is added last.
         sectors: [
-          { id: 'general', name: 'General', open: true, properties: ['width', 'height', 'max-width', 'min-height', 'font-family', 'font-size', 'font-weight', 'letter-spacing', { type: 'maep-format', property: '--maep-format', label: 'Format', full: true }, 'color', 'background-color', 'box-shadow', { extend: 'background', label: 'Background Image' }, 'line-height', 'text-align', 'text-shadow', { type: 'maep-sep', property: '--maep-sep-general', label: ' ', full: true }, 'display', { type: 'number', property: 'z-index', label: 'Z-index', default: 'auto', units: [], min: -9999, max: 9999, step: 1 }, 'float', 'position', 'top', 'right', 'left', 'bottom'] },
+          { id: 'general', name: 'General', open: true, properties: ['width', 'height', 'max-width', 'min-height', 'font-family', 'font-size', 'font-weight', 'letter-spacing', 'color', 'background-color', 'box-shadow', { extend: 'background', label: 'Background Image' }, 'line-height', 'text-align', 'text-shadow', { type: 'maep-sep', property: '--maep-sep-general', label: ' ', full: true }, 'display', { type: 'number', property: 'z-index', label: 'Z-index', default: 'auto', units: [], min: -9999, max: 9999, step: 1 }, 'float', 'position', 'top', 'right', 'left', 'bottom'] },
           { id: 'box-model', name: 'Box Model', open: false, properties: ['margin', 'padding', 'border-radius', 'border'] },
           { id: 'extra', name: 'Extra', open: false, properties: [
             { type: 'maep-attr', property: '--maep-custom-class', label: 'Custom class', kind: 'class', full: true },
@@ -266,6 +266,19 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       center: '<svg viewBox="0 0 24 24"><path d="M3 5h18M6 10h12M3 15h18M6 20h12"/></svg>',
       right: '<svg viewBox="0 0 24 24"><path d="M3 5h18M9 10h12M3 15h18M9 20h12"/></svg>',
       justify: '<svg viewBox="0 0 24 24"><path d="M3 5h18M3 10h18M3 15h18M3 20h18"/></svg>',
+    };
+    // Bold / Italic / Underline sit in the element toolbar, right after Move (no Format block in Styling).
+    const FMT = {
+      b: { label: '<b>B</b>', tip: 'Bold (Ctrl+B)', isOn: cs => Number(cs.fontWeight) >= 600 || cs.fontWeight === 'bold', style: on => ({ 'font-weight': on ? '700' : '400' }) },
+      i: { label: '<i>I</i>', tip: 'Italic (Ctrl+I)', isOn: cs => cs.fontStyle === 'italic', style: on => ({ 'font-style': on ? 'italic' : 'normal' }) },
+      u: { label: '<u>U</u>', tip: 'Underline (Ctrl+U)', isOn: cs => /underline/.test(cs.textDecorationLine || cs.textDecoration), style: on => ({ 'text-decoration': on ? 'underline' : 'none' }) },
+    };
+    const fmtOn = (c, k) => { const el = c?.getEl?.(); return Boolean(el && FMT[k].isOn(el.ownerDocument.defaultView.getComputedStyle(el))); };
+    const toggleFmt = k => {
+      const sel = editor.getSelected(); if (!sel?.getEl?.()) return;
+      const st = FMT[k].style(!fmtOn(sel, k)), sm = editor.StyleManager;
+      if (sm.addStyleTargets && sm.getSelected?.()) sm.addStyleTargets(st); else sel.addStyle(st);
+      setTimeout(() => setTb(sel), 30);
     };
     const alignOf = c => { const el = c?.getEl?.(); if (!el) return ''; const v = el.ownerDocument.defaultView.getComputedStyle(el).textAlign; return v === 'start' ? 'left' : v === 'end' ? 'right' : v; };
     // Copy / paste / duplicate, and undo / redo (deep = 10 steps at once), by toolbar, buttons and keyboard.
@@ -373,7 +386,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       else if (k === 'y' && e.shiftKey) { e.preventDefault(); redoN(DEEP); }
       else if (k === 'c' && !e.shiftKey && editor.getSelected() && !String(t.ownerDocument.getSelection?.() || '')) { e.preventDefault(); doCopy(); }
       else if (k === 'v' && !e.shiftKey && lastCopy === 'element' && editor.getModel().get('clipboard')?.length && editor.getSelected()) { e.preventDefault(); doPaste(); }
-      else if (['b', 'i', 'u'].includes(k) && !e.shiftKey && editor.getSelected()) { const fb = stylesRef.current?.querySelector('.adv-fmt-' + k); if (fb) { e.preventDefault(); fb.click(); } }
+      else if (['b', 'i', 'u'].includes(k) && !e.shiftKey && editor.getSelected()) { e.preventDefault(); toggleFmt(k); }
       else if (k === 'd' && !e.shiftKey && editor.getSelected()?.get('copyable')) { e.preventDefault(); editor.runCommand('tlb-clone'); flash('Duplicated'); }
     };
     document.addEventListener('keydown', onKey);
@@ -388,6 +401,7 @@ export default function AdvancedEditor({ initial, seedPage, ctx, upload, publicP
       const t = [], cur = alignOf(c);
       if (c.parent()) t.push({ label: (editor.getModel?.().getIcon?.bind(editor.getModel()) || (() => ''))('arrowUp'), command: ed => ed.runCommand('core:component-exit', { force: 1 }), attributes: { 'data-tip': 'Select parent' } });
       if (c.get('draggable')) t.push({ label: (editor.getModel?.().getIcon?.bind(editor.getModel()) || (() => ''))('move'), command: 'tlb-move', attributes: { class: 'gjs-no-touch-actions', draggable: true, 'data-tip': 'Move (drag)' } });
+      if (isTextComp(c)) ['b', 'i', 'u'].forEach(k => t.push({ label: FMT[k].label, command: () => toggleFmt(k), attributes: { class: 'adv-tlb-fmt' + (fmtOn(c, k) ? ' is-on' : ''), 'data-tip': FMT[k].tip } }));
       ['left', 'center', 'right', 'justify'].forEach(a => t.push({
         label: ALIGN_ICON[a],
         attributes: { class: 'adv-tlb-align' + (cur === a ? ' is-on' : ''), 'data-tip': 'Align ' + a },

@@ -64,7 +64,8 @@
 .adv .gjs-toolbar-item{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:24px}
 .adv .gjs-toolbar-item svg{width:16px!important;height:16px!important}
 .adv .adv-tlb-align svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
-.adv .adv-tlb-align.is-on{background:rgba(255,255,255,.28);border-radius:4px}
+.adv .adv-tlb-fmt{font-family:Georgia,'Times New Roman',serif;font-size:15px;min-width:22px;text-align:center}.adv .adv-tlb-fmt b{font-weight:900}
+.adv .adv-tlb-fmt.is-on,.adv .adv-tlb-align.is-on{background:rgba(255,255,255,.28);border-radius:4px}
 .adv .gjs-toolbar-item[data-tip]:hover::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;font:600 11px/1 system-ui,sans-serif;padding:6px 8px;border-radius:6px;white-space:nowrap;pointer-events:none;z-index:20;box-shadow:0 4px 12px rgba(0,0,0,.2)}
 .adv .gjs-toolbar-item[data-tip]:first-child:hover::after{left:0;transform:none}
 .adv .gjs-toolbar-item[data-tip]:last-child:hover::after{left:auto;right:0;transform:none}

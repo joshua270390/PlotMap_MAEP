@@ -85,6 +85,11 @@ with sync_playwright() as p:
     tok = DB['q'][-1]['token']
     check(pg.locator('.qt-table th', has_text='Status').count() == 0 and pg.locator('.qt-stats').count() == 0, 'no status column / status cards')
     check(pg.get_by_text('Links on the customer page').count() == 0, 'no links block in the editor')
+    pv = pg.locator('.qt-preview')
+    check(pv.count() == 1 and pv.locator('.qd').count() == 1, 'after save the quotation preview opens')
+    check(all(pv.locator('.qt-preview-bar', has_text=t).count() == 1 for t in ['Send on WhatsApp', 'Copy customer link', 'Download PDF']), 'preview has WhatsApp / Copy link / Download PDF on top')
+    pg.screenshot(path='/tmp/shots/q2_preview.png')
+    if pv.count(): pv.locator('.modal-close').click(); pg.wait_for_timeout(200)
     if pg.locator('.qt-info .modal-close').count(): pg.locator('.qt-info .modal-close').click(); pg.wait_for_timeout(200)
     pg.locator('.edit-btn').first.click(); pg.wait_for_timeout(600)
     check(all(pg.get_by_label(l).count() == 0 for l in ['Other charges (₹)', 'Offer name (optional)', 'Discount (₹)', 'Valid till']), 'no Other charges / Offer name / Discount / Valid till fields')

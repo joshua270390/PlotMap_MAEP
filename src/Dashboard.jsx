@@ -467,8 +467,22 @@ export default function Dashboard() {
   }, [inventoryRows]);
   const visibleInventory = useMemo(() => {
     const q = search.toLowerCase().trim();
-    return inventoryRows.filter(r => {
-      if (statusFilter !== 'All' && r.plotStatus !== statusFilter) return false;
+    // A customer row shows under its own status tab. A plot whose status matches the tab but has
+    // no customer row with that status (e.g. reserved on the map, only an enquiry on it) is shown
+    // as a unit-only row, so every plot in the tab count appears.
+    let rows = inventoryRows;
+    if (statusFilter !== 'All') {
+      const hit = new Set(inventoryRows.filter(r => r.kind === 'booking' && normalizedStatus(r.row.status) === statusFilter).map(r => r.projectId + ':' + r.number));
+      const added = new Set();
+      rows = [];
+      inventoryRows.forEach(r => {
+        const k = r.projectId + ':' + r.number;
+        if (r.kind === 'booking' && normalizedStatus(r.row.status) === statusFilter) rows.push(r);
+        else if (r.kind === 'plot' && r.plotStatus === statusFilter) rows.push(r);
+        else if (r.kind === 'booking' && r.plotStatus === statusFilter && !hit.has(k) && !added.has(k)) { added.add(k); rows.push({ kind: 'plot', key: 'p:' + k, plot: r.plot, projectId: r.projectId, number: r.number, label: r.label, plotStatus: r.plotStatus }); }
+      });
+    }
+    return rows.filter(r => {
       if (!q) return true;
       const text = [r.row?.customer_name, r.row?.name, r.row?.phone, r.row?.phone_number, r.number, r.label].map(v => String(v ?? '')).join(' ').toLowerCase();
       return text.includes(q);

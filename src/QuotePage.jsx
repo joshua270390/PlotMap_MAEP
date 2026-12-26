@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import './Quotations.css';
 import { quoteTotals, plotValue, inrPlain, amountInWords, sizeText } from './quoteCalc.js';
+import { PHONE } from './config.js';
 
 const BANKS = [
   { name: 'HDFC Bank', acc: '50200093455730', ifsc: 'HDFC0007226' },
   { name: 'YES Bank', acc: '061661900003441', ifsc: 'YESB0000616' },
 ];
-import { PHONE } from './config.js';
 
 // Customer quotation /q/<token>: the company's plot quotation (letterhead, plot table, amount in words,
 // notes, signatory). Read-only. ?print=1 opens the print dialog to save it as an A4 PDF.

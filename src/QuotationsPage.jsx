@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import './Quotations.css';
 import { blankQuote, quoteTotals, quoteProblems, plotValue, inr, sqft, areaFromDims, dimsLookRectangular, } from './quoteCalc.js';
 import { PHONE } from './config.js';
+import { QuoteDocument } from './QuotePage.jsx';
 
 // Quotations for customers: dashboard, create / edit / revise, customer link, PDF and WhatsApp.
 // Admin sees every quotation; an Employee sees only their own and their discounts wait for Admin approval.
@@ -20,7 +21,7 @@ export const whatsappLink = row => {
 export default function QuotationsPage({ pin, employeeToken }) {
   const headers = { 'Content-Type': 'application/json', ...(employeeToken ? { 'x-employee-token': employeeToken } : { 'x-admin-pin': pin }) };
   const [data, setData] = useState(null), [err, setErr] = useState(''), [note, setNote] = useState(''), [busy, setBusy] = useState(false);
-  const [q, setQ] = useState(''), [st, setSt] = useState('all'), [edit, setEdit] = useState(null), [del, setDel] = useState(null), [info, setInfo] = useState(null);
+  const [q, setQ] = useState(''), [st, setSt] = useState('all'), [edit, setEdit] = useState(null), [del, setDel] = useState(null), [info, setInfo] = useState(null), [preview, setPreview] = useState(null);
   const admin = data?.role === 'admin';
   const load = async () => {
     setErr('');
@@ -48,7 +49,7 @@ export default function QuotationsPage({ pin, employeeToken }) {
 
   if (edit) return <QuoteEditor key={edit.id || 'new'} row={edit} admin={admin} customers={data?.customers || []} pin={pin} employeeToken={employeeToken} busy={busy} err={err}
     onCancel={() => { setEdit(null); setErr(''); }}
-    onSave={async (d, opts) => { const j = await post({ action: 'save', id: edit.id || undefined, data: d, ...opts }); if (j) { setEdit(null); setInfo(j.quotation); setNote('Quotation ' + j.quotation.quote_no + ' saved.'); } }} />;
+    onSave={async (d, opts) => { const j = await post({ action: 'save', id: edit.id || undefined, data: d, ...opts }); if (j) { setEdit(null); setPreview(j.quotation); setNote('Quotation ' + j.quotation.quote_no + ' saved.'); } }} />;
 
   const copy = async row => { try { await navigator.clipboard.writeText(quoteLink(row)); setNote('Customer link copied.'); } catch { window.prompt('Copy the customer link:', quoteLink(row)); } };
   const send = async row => {
@@ -93,8 +94,21 @@ export default function QuotationsPage({ pin, employeeToken }) {
     </section>
     {del && <div className="edit-overlay confirm-overlay" role="presentation"><section className="confirm-modal" role="alertdialog" aria-modal="true"><div className="confirm-icon">!</div><p className="eyebrow">CONFIRM ACTION</p><h2>Delete quotation?</h2><p>Delete <strong>{del.quote_no}</strong> for {del.customer_name}? The customer link will stop working. This cannot be undone.</p>
       <div className="modal-actions"><button type="button" className="cancel-btn" onClick={() => setDel(null)} disabled={busy}>Cancel</button><button type="button" className="confirm-delete-btn" disabled={busy} onClick={async () => { const j = await post({ action: 'delete', id: del.id }); if (j) { setDel(null); setNote('Quotation deleted.'); } }}>{busy ? 'Deleting…' : 'Yes, delete'}</button></div></section></div>}
+    {preview && <QuotePreview row={rows.find(x => x.id === preview.id) || preview} onClose={() => setPreview(null)} onSend={send} onCopy={copy} />}
     {info && <QuoteInfo row={rows.find(x => x.id === info.id) || info} onClose={() => setInfo(null)} onSend={send} onCopy={copy} />}
   </div>;
+}
+
+// Shown right after a quotation is saved: the quotation itself, with the three share actions on top.
+function QuotePreview({ row, onClose, onSend, onCopy }) {
+  const q = { quote_no: row.quote_no, revision: row.revision, created_at: row.created_at, updated_at: row.updated_at, customer: { name: row.customer_name, phone: row.phone }, data: row.data || {} };
+  return <div className="edit-overlay qt-preview-overlay" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}><section className="qt-preview" role="dialog" aria-modal="true" aria-label={'Quotation ' + row.quote_no}>
+    <div className="qt-preview-bar">
+      <div className="qt-info-actions"><button type="button" className="qt-btn wa" onClick={() => onSend(row)}>Send on WhatsApp</button><button type="button" className="qt-btn" onClick={() => onCopy(row)}>Copy customer link</button><a className="qt-btn" href={'/q/' + row.token + '?print=1&preview=1'} target="_blank" rel="noopener">Download PDF</a></div>
+      <button type="button" className="modal-close" onClick={onClose} aria-label="Close">×</button>
+    </div>
+    <div className="qt-preview-doc"><QuoteDocument q={q} /></div>
+  </section></div>;
 }
 
 function QuoteInfo({ row, onClose, onSend, onCopy }) {

@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import './Quotations.css';
 import { quoteTotals, plotValue, inrPlain, amountInWords, sizeText } from './quoteCalc.js';
+
+const BANKS = [
+  { name: 'HDFC Bank', acc: '50200093455730', ifsc: 'HDFC0007226' },
+  { name: 'YES Bank', acc: '061661900003441', ifsc: 'YESB0000616' },
+];
 import { PHONE } from './config.js';
 
 // Customer quotation /q/<token>: the company's plot quotation (letterhead, plot table, amount in words,
@@ -66,6 +71,12 @@ export function QuoteDocument({ q }) {
     </table></div>
     <p className="qd-words"><b>Amount in words:</b> {amountInWords(t.total)}</p>
     <div className="qd-notes"><b>Notes:</b><ul>{notes.map(n => <li key={n}>{n}</li>)}</ul></div>
+    <div className="qd-bank">
+      <b className="qd-bank-title">Bank Details&nbsp; (Account Name: MARY ANN)</b>
+      <div className="qd-bank-grid">{BANKS.map(bk => <div key={bk.name}><b>{bk.name}</b><dl>
+        <dt>Account No.</dt><dd>: {bk.acc}</dd><dt>IFSC</dt><dd>: {bk.ifsc}</dd><dt>Type</dt><dd>: Current Account</dd><dt>Branch</dt><dd>: Arasaradi, Madurai</dd>
+      </dl></div>)}</div>
+    </div>
     <div className="qd-sign"><b>For MARY ANN ELITE PROPERTIES</b><span>Authorised Signatory</span></div>
     <div className="qd-foot">Turning Dreams into Reality &nbsp;•&nbsp; www.maryanneliteproperties.com</div>
   </article>;

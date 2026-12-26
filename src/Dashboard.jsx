@@ -791,7 +791,7 @@ export default function Dashboard() {
               return sameProject && ((edit?.id != null && String(plot.id) === String(edit.plot_id)) || !['Booked', 'Sold'].includes(plotStatus));
             }).sort((a, b) => String(unitLabel(edit.project_id, field(a, 'plot_number', 'unit_number')) || '').localeCompare(String(unitLabel(edit.project_id, field(b, 'plot_number', 'unit_number')) || ''), undefined, { numeric: true, sensitivity: 'base' })).map(plot => <option key={plot.id} value={String(plot.id)}>{unitLabel(edit.project_id, field(plot, 'plot_number', 'unit_number'))} (Plot ID: {plot.id})</option>)}
           </select></label>
-          <label>Status<select value={edit.status} onChange={e => setEdit(s => ({ ...s, status: e.target.value }))}>{STATUSES.filter(s => edit.id != null || ['Available', 'Reserved'].includes(s.value)).map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
+          <label>Status<select value={edit.status} onChange={e => setEdit(s => ({ ...s, status: e.target.value }))}>{STATUSES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
           {error && <p className="dash-error">{error}</p>}
           <div className="modal-actions"><button type="button" className="cancel-btn" onClick={() => setEdit(null)}>Cancel</button><button className="primary-btn" disabled={saving}>{saving ? 'Saving…' : edit.id == null ? 'Add customer' : 'Save changes'}</button></div>
         </form>

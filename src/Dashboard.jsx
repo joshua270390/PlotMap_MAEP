@@ -398,7 +398,7 @@ export default function Dashboard() {
   const visibleBookings = useMemo(() => bookings.filter(row => {
     const plot = plotById.get(String(row.project_id) + ':' + String(row.plot_id)) || plotById.get(String(row.plot_id));
     const unit = field(plot, 'plot_number', 'unit_number');
-    const text = [row.id, row.customer_name, row.phone, row.plot_id, unit, unitLabel(row.project_id, unit)].map(v => String(v ?? '')).join(' ').toLowerCase();
+    const text = [row.customer_name, row.phone, unit, unitLabel(row.project_id, unit)].map(v => String(v ?? '')).join(' ').toLowerCase();
     const matchesSearch = text.includes(search.toLowerCase().trim());
     const matchesStatus = statusFilter === 'All' || normalizedStatus(row.status) === statusFilter;
     const matchesBookingProject = page !== 'bookings' || projectTab === 'all' || String(row.project_id) === String(projectIdOf(projectTab));
@@ -554,7 +554,7 @@ export default function Dashboard() {
                 {page === 'bookings' && <div className="booking-bulk-toolbar"><span>{selectedBookingKeys.length} selected</span><button type="button" className="delete-btn" onClick={() => setBulkDeleteConfirm(true)} disabled={!selectedBookingRows.length || saving}>Delete selected</button></div>}
                 {loading ? <div className="table-state">Loading bookings from Supabase…</div> : (
                   <div className="table-scroll"><table className="data-table">
-                    <thead><tr>{page === 'bookings' && <th><input type="checkbox" aria-label="Select all bookings on this page" checked={allCurrentPageSelected} onChange={e => togglePageSelection(e.target.checked)} /></th>}<th>ID</th>{showProjectColumn && <th>Project</th>}<th>Customer Name</th><th>Phone Number</th><th>Plot Id</th><th>Unit Number</th><th>Status</th><th>Action</th></tr></thead>
+                    <thead><tr>{page === 'bookings' && <th><input type="checkbox" aria-label="Select all bookings on this page" checked={allCurrentPageSelected} onChange={e => togglePageSelection(e.target.checked)} /></th>}<th>ID</th>{showProjectColumn && <th>Project</th>}<th>Customer Name</th><th>Phone Number</th><th>Unit Number</th><th>Status</th><th>Action</th></tr></thead>
                     <tbody>
                       {(page === 'bookings' ? paginatedBookings : visibleBookings.slice(0, 5)).map(row => {
                         const plot = plotById.get(String(row.project_id) + ':' + String(row.plot_id)) || plotById.get(String(row.plot_id));
@@ -564,7 +564,6 @@ export default function Dashboard() {
                           {showProjectColumn && <td><span className="unit-pill">{PROJECT_NAMES[row.project_id] || projects.find(project => Number(project.project_id) === Number(row.project_id))?.name || ('Project ' + row.project_id)}</span></td>}
                           <td><strong>{field(row, 'customer_name', 'name') || '—'}</strong></td>
                           <td>{field(row, 'phone', 'phone_number') || '—'}</td>
-                          <td>{row.plot_id ?? '—'}</td>
                           <td><span className="unit-pill" title={'Inventory number ' + (field(plot, 'plot_number', 'unit_number') || '—')}>{unitLabel(row.project_id, field(plot, 'plot_number', 'unit_number')) || '—'}</span></td>
                           <td>{role === 'employee' ? <span className={'status-select status-' + normalizedStatus(row.status).toLowerCase()}>{statusLabel(row.status)}</span> : <select className={'status-select status-' + normalizedStatus(row.status).toLowerCase()} value={normalizedStatus(row.status)} onChange={e => saveBooking({
                             customer_name: field(row, 'customer_name', 'name'),
@@ -581,7 +580,7 @@ export default function Dashboard() {
                           }); }} disabled={saving}>Edit</button><button className="delete-btn" type="button" onClick={() => setDeleteTarget(row)} disabled={saving}>Delete</button></div></td>
                         </tr>;
                       })}
-                      {!(page === 'bookings' ? paginatedBookings : visibleBookings.slice(0, 5)).length && <tr><td colSpan={(showProjectColumn ? 8 : 7) + (page === 'bookings' ? 1 : 0)} className="empty-cell">{selectedProjectBookings.length ? 'No bookings match your search.' : 'No bookings found in Supabase.'}</td></tr>}
+                      {!(page === 'bookings' ? paginatedBookings : visibleBookings.slice(0, 5)).length && <tr><td colSpan={(showProjectColumn ? 7 : 6) + (page === 'bookings' ? 1 : 0)} className="empty-cell">{selectedProjectBookings.length ? 'No bookings match your search.' : 'No bookings found in Supabase.'}</td></tr>}
                     </tbody>
                   </table></div>
                 )}
@@ -690,7 +689,7 @@ export default function Dashboard() {
               const plotStatus = normalizedStatus(plot.status);
               const sameProject = String(plot.project_id) === String(edit.project_id);
               return sameProject && ((edit?.id != null && String(plot.id) === String(edit.plot_id)) || !['Booked', 'Sold'].includes(plotStatus));
-            }).map(plot => <option key={plot.id} value={String(plot.id)}>{unitLabel(edit.project_id, field(plot, 'plot_number', 'unit_number'))} (Plot ID: {plot.id})</option>)}
+            }).sort((a, b) => String(unitLabel(edit.project_id, field(a, 'plot_number', 'unit_number')) || '').localeCompare(String(unitLabel(edit.project_id, field(b, 'plot_number', 'unit_number')) || ''), undefined, { numeric: true, sensitivity: 'base' })).map(plot => <option key={plot.id} value={String(plot.id)}>{unitLabel(edit.project_id, field(plot, 'plot_number', 'unit_number'))} (Plot ID: {plot.id})</option>)}
           </select></label>
           <label>Status<select value={edit.status} onChange={e => setEdit(s => ({ ...s, status: e.target.value }))}>{STATUSES.filter(s => edit.id != null || ['Available', 'Reserved'].includes(s.value)).map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
           {error && <p className="dash-error">{error}</p>}

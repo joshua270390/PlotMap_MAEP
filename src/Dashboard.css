@@ -655,3 +655,12 @@ body.dashboard-mode{display:block;overflow:auto;background:var(--dash-bg)}
 .project-filter select{font:inherit;font-size:14px;font-weight:600;color:#172033;background:#fff;border:1px solid #d6dde8;border-radius:10px;padding:10px 34px 10px 12px;min-width:200px;cursor:pointer}
 .project-filter select:focus{outline:2px solid #9cc7b5;border-color:#166534}
 @media(max-width:700px){.project-filter{width:100%}.project-filter select{flex:1}}
+.status-tabs{display:flex;flex-wrap:wrap;gap:8px;padding:12px 20px;border-bottom:1px solid #edf0f5;background:#fff}
+.status-tab{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border:1px solid var(--dash-line);border-radius:999px;background:#fff;color:#4c5d70;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.status-tab span{min-width:22px;padding:1px 7px;border-radius:999px;background:#eef2f7;color:#334155;font-size:11px;text-align:center}
+.status-tab:hover{border-color:#9fb3c8}
+.status-tab.is-active{background:#163a5f;border-color:#163a5f;color:#fff}.status-tab.is-active span{background:rgba(255,255,255,.2);color:#fff}
+.status-tab-available.is-active{background:#1f8a4c;border-color:#1f8a4c}.status-tab-reserved.is-active{background:#d97706;border-color:#d97706}
+.status-tab-booked.is-active{background:#b7791f;border-color:#b7791f}.status-tab-sold.is-active{background:#c2410c;border-color:#c2410c}
+.plot-only-row td{color:#94a3b8}
+@media(max-width:640px){.status-tabs{padding:10px 13px;gap:6px}.status-tab{height:32px;padding:0 11px;font-size:12px}}

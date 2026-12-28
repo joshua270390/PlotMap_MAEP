@@ -79,6 +79,13 @@ export default async function handler(request) {
       total_amount: money(body.total_amount), advance_amount: money(body.advance_amount || 0), emi_amount: money(body.emi_amount),
       months: Number(body.months), first_due: String(body.first_due || ""), notes: String(body.notes || "").slice(0, 500), updated_at: new Date().toISOString(),
     };
+    // Optional: total area and registration charges (shown on the receipt).
+    for (const k of ["total_area_sqft", "registration_amount"]) {
+      if (body[k] === "" || body[k] == null) continue;
+      const v = money(body[k]);
+      if (!(v >= 0)) return json({ ok: false, error: k === "total_area_sqft" ? "Total area must be a number." : "Registration charges must be a number." }, 422);
+      plan[k] = v;
+    }
     if (!plan.project_id || !plan.plot_id) return json({ ok: false, error: "Select a plot." }, 422);
     if (!plan.customer_name) return json({ ok: false, error: "Customer name is required." }, 422);
     if (!phone) return json({ ok: false, error: "Enter a valid 10-digit mobile number." }, 422);
@@ -100,7 +107,9 @@ export default async function handler(request) {
     const r = current
       ? await db(c, "PATCH", "emi_plans", new URLSearchParams({ id: "eq." + current.id }).toString(), plan)
       : await db(c, "POST", "emi_plans", "on_conflict=project_id,plot_id", plan, { Prefer: "resolution=merge-duplicates" });
-    if (!r.ok) return notReady(r) ? setupError() : needsGroups(r) ? groupsError() : json({ ok: false, error: "Could not save the EMI plan: " + r.error }, 502);
+    if (!r.ok) return notReady(r) ? setupError()
+      : /total_area_sqft|registration_amount/i.test(r.error || "") ? json({ ok: false, error: "Total area and registration charges need one database update. Run supabase/migrations/20261228_emi_area_registration.sql in the Supabase SQL Editor, then save again." }, 503)
+      : needsGroups(r) ? groupsError() : json({ ok: false, error: "Could not save the EMI plan: " + r.error }, 502);
     return json({ ok: true, plan: r.data?.[0] });
   }
 

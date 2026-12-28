@@ -81,14 +81,23 @@ export async function buildReceiptPdf({ payment, plan, plotNumber, project, summ
     return t;
   };
   const proj = [{ label: 'Project', value: project || '' }, { label: many ? 'Plot Nos.' : 'Plot No.', value: units }];
-  if (area > 0) proj.push({ label: 'Total area', value: num(area) + ' sq ft' + (many ? ' (' + String(plotNumber).split(',').length + ' plots)' : '') });
+  const sq = Number(plan.total_area_sqft || 0) > 0 ? Number(plan.total_area_sqft) : Number(area || 0);
+  const plotCost = Number(summary.total || 0);
+  if (sq > 0) {
+    const rate = plotCost / sq, rateTxt = Math.abs(rate - Math.round(rate)) < 0.01 ? num(Math.round(rate)) : num(Math.round(rate * 100) / 100);
+    proj.push({ label: 'Total area / Rate', value: num(sq) + ' sq ft' + (many ? ' (' + String(plotNumber).split(',').length + ' plots)' : '') + (plotCost > 0 ? ' / ₹' + rateTxt + ' per sq ft' : '') });
+  }
   y = table(96, 'PROJECT DETAILS', '', proj) + 7;
 
-  const total = Number(summary.total || 0), after = Number(summary.paidUpTo || 0), amt = Number(payment.amount || 0), before = Math.max(0, after - amt);
-  const pay = [{ label: 'Total amount', right: num(total) }];
+  const regAmt = Number(plan.registration_amount || 0), total = plotCost + regAmt;
+  const after = Number(summary.paidUpTo || 0), amt = Number(payment.amount || 0), before = Math.max(0, after - amt);
+  const nPlots = many ? String(plotNumber).split(',').length : 1;
+  const pay = regAmt > 0
+    ? [{ label: 'Total plot cost', right: num(plotCost) }, { label: 'Registration charges' + (nPlots > 1 && regAmt % nPlots === 0 ? ' (' + nPlots + ' × ₹' + num(regAmt / nPlots) + ')' : ''), right: num(regAmt) }, { label: 'Total amount', right: num(total), bold: true }]
+    : [{ label: 'Total amount', right: num(total) }];
   if (before > 0) pay.push({ label: 'Paid earlier', right: num(before) });
   pay.push({ label: 'Amount received (this receipt)', right: '₹' + num(amt), hl: true });
-  pay.push({ label: 'Balance payable', right: num(summary.balanceAfter), bold: true });
+  pay.push({ label: 'Balance payable', right: num(Math.max(0, total - after)), bold: true });
   y = table(y, 'PAYMENT PARTICULARS', 'AMOUNT (₹)', pay) + 9;
 
   // Details below the table

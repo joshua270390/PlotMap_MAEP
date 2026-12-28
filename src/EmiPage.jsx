@@ -183,7 +183,8 @@ function EmiDrawer({ row, projects, busy, post, viewProof, onClose }) {
   const p = row.plan;
   const [f, setF] = useState(() => ({
     customer_name: p?.customer_name || row.name, phone: p?.phone || row.phone,
-    total_amount: p?.total_amount || '', advance_amount: p?.advance_amount ?? '', emi_amount: p?.emi_amount || '', months: p?.months || 12,
+    total_amount: p?.total_amount || '', advance_amount: p?.advance_amount ?? '',
+    total_area_sqft: p?.total_area_sqft || rowArea(row) || '', registration_amount: p?.registration_amount ?? '', emi_amount: p?.emi_amount || '', months: p?.months || 12,
     first_due: p?.first_due || today(), notes: p?.notes || '',
   }));
   const [pay, setPay] = useState({ amount: p?.emi_amount || '', paid_on: today(), mode: 'UPI', reference: '', note: '' });
@@ -235,6 +236,10 @@ function EmiDrawer({ row, projects, busy, post, viewProof, onClose }) {
           <label>Customer name<input value={f.customer_name} onChange={set('customer_name')} /></label>
           <label>Mobile<input value={f.phone} onChange={set('phone')} inputMode="numeric" /></label>
           <label>{row.items.length > 1 ? 'Total value of ' + row.items.length + ' plots (₹)' : 'Total plot value (₹)'}<input type="number" value={f.total_amount} onChange={set('total_amount')} /></label>
+          <label>Total area (sq ft)<input type="number" min="0" value={f.total_area_sqft} onChange={set('total_area_sqft')} placeholder={row.items.length > 1 ? 'All ' + row.items.length + ' plots together' : 'e.g. 880'} />
+            {Number(f.total_area_sqft) > 0 && Number(f.total_amount) > 0 && <small className="emi-hint">Rate {inr(Math.round(Number(f.total_amount) / Number(f.total_area_sqft) * 100) / 100)} per sq ft</small>}</label>
+          <label>Registration charges (₹)<input type="number" min="0" value={f.registration_amount} onChange={set('registration_amount')} placeholder={row.items.length + ' × 25,000 = ' + (row.items.length * 25000).toLocaleString('en-IN')} />
+            <small className="emi-hint">Shown on the receipt. EMI is worked out on the plot value only.</small></label>
           <label>Advance / booking amount (₹)<input type="number" value={f.advance_amount} onChange={set('advance_amount')} /></label>
           <label>Number of months<input type="number" min="1" max="360" value={f.months} onChange={set('months')} /></label>
           <label><span>EMI per month (₹) <small className="emi-auto">auto</small></span><input className="emi-calc" readOnly tabIndex={-1} value={emiCalc ? inr(emiCalc.emi) : ''} placeholder="Fills automatically" />

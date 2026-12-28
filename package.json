@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "grapesjs": "^0.22.16",
+    "jspdf": "^2.5.2",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

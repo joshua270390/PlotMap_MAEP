@@ -80,7 +80,7 @@ function PlotCard({ item, projects }) {
       {!item.payments.length && <p className="cp-muted">No payments yet.</p>}
       {[...item.payments].reverse().map(x => <div className="cp-pay" key={x.id}>
         <div><b>{inr(x.amount)}</b> · {fmtDate(x.paid_on)} · {x.mode}<small>{x.receipt_no}</small></div>
-        <button onClick={() => openReceipt({ payment: x, plan: item, plotNumber: plotNo, project: name, summary: receiptSummary(item, item.payments, x) })}>Download</button>
+        <button onClick={() => openReceipt({ payment: x, plan: item, plotNumber: plotNo, project: name, summary: receiptSummary(item, item.payments, x), area: plotList.reduce((t, q) => t + Number(q.area_sqft || 0), 0) })}>Download</button>
       </div>)}
     </>}
   </section>;

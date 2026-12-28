@@ -101,34 +101,28 @@ export const amountInWords = v => { const r = Math.floor(Number(v)), p = Math.ro
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 // Opens the receipt in a new tab, ready to print or "Save as PDF".
-export function openReceipt({ payment, plan, plotNumber, project, summary }) {
+// Opens the receipt (A4 PDF in the company format) in a new tab with a Download PDF
+// button that saves the PDF straight away. area = total sq ft of the plots (optional).
+export function openReceipt({ payment, plan, plotNumber, project, summary, area }) {
   const w = window.open('', '_blank');
   if (!w) { alert('Allow pop-ups to open the receipt.'); return; }
-  const logo = window.location.origin + '/mary-ann-plotmap-logo.png';
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Receipt ${esc(payment.receipt_no)}</title>
-<style>
-*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:"Segoe UI",Arial,sans-serif;color:#1f2933;margin:0;background:#f3f4f6}
-.r{max-width:720px;margin:24px auto;background:#fff;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden}
-.h{display:flex;align-items:center;gap:16px;padding:22px 26px;background:#0f3b33;color:#fff}.h img{width:72px;height:72px;object-fit:contain;background:#fff;border-radius:50%;padding:4px;flex:none}
-.h b{font-size:20px;letter-spacing:.3px}.h small{display:block;opacity:.85;margin-top:2px}
-.t{display:flex;justify-content:space-between;align-items:flex-end;padding:18px 26px 6px}.t h1{margin:0;font-size:22px;color:#0f3b33}
-.no{font-weight:700}.g{display:grid;grid-template-columns:1fr 1fr;gap:10px 26px;padding:12px 26px}.g div span{display:block;font-size:12px;color:#6b7280}.g div b{font-size:15px}
-.amt{margin:14px 26px;padding:16px 18px;border-radius:12px;background:#ecfdf5;border:1px solid #a7f3d0}.amt b{font-size:26px;color:#065f46}.amt div{font-size:13px;color:#065f46;margin-top:4px}
-table{width:calc(100% - 52px);margin:6px 26px 18px;border-collapse:collapse;font-size:14px}td{padding:8px 0;border-bottom:1px solid #f1f5f9}td:last-child{text-align:right;font-weight:600}
-.f{display:flex;justify-content:space-between;padding:16px 26px 26px;font-size:12px;color:#6b7280}.sig{text-align:right}.sig b{display:block;margin-top:34px;color:#1f2933}
-.bar{text-align:center;margin:16px}button{background:#0f3b33;color:#fff;border:0;border-radius:10px;padding:10px 18px;font-size:15px;cursor:pointer}
-@page{size:A4;margin:0}
-@media print{body{background:#fff}.r{margin:14mm auto;border:1px solid #e5e7eb;max-width:180mm}.bar{display:none}}
-</style></head><body><div class="bar"><button onclick="window.print()">Print / Save as PDF</button></div>
-<div class="r"><div class="h"><img src="${logo}" alt=""><div><b>MARY ANN ELITE PROPERTIES</b><small>Turning Dreams into Reality · 88382 86576 · 96762 22700</small></div></div>
-<div class="t"><h1>Payment Receipt</h1><div class="no">${esc(payment.receipt_no)}<br><small>${esc(fmtDate(payment.paid_on))}</small></div></div>
-<div class="g"><div><span>Received from</span><b>${esc(plan.customer_name)}</b></div><div><span>Mobile</span><b>${esc(plan.phone)}</b></div>
-<div><span>Project</span><b>${esc(project)}</b></div><div><span>Unit No.</span><b>${esc(plotNumber)}</b></div>
-<div><span>Payment mode</span><b>${esc(payment.mode)}</b></div><div><span>Reference / UTR</span><b>${esc(payment.reference || '-')}</b></div></div>
-<div class="amt"><b>${esc(inr(payment.amount))}</b><div>${esc(amountInWords(payment.amount))}</div></div>
-<table><tr><td>Total plot value</td><td>${esc(inr(summary.total))}</td></tr><tr><td>Total paid (incl. this receipt)</td><td>${esc(inr(summary.paidUpTo))}</td></tr><tr><td>Balance</td><td>${esc(inr(summary.balanceAfter))}</td></tr>${payment.note ? `<tr><td>Note</td><td>${esc(payment.note)}</td></tr>` : ''}</table>
-<div class="f"><div>This is a computer-generated receipt.<br>Thank you for your payment.</div><div class="sig">For Mary Ann Elite Properties<b>Authorised Signatory</b></div></div></div></body></html>`);
+  const title = 'Receipt ' + esc(payment.receipt_no);
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+<style>body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:#525659;display:flex;flex-direction:column;height:100vh}
+.bar{display:flex;justify-content:center;gap:12px;align-items:center;padding:12px;background:#fff;border-bottom:1px solid #e5e7eb}
+a.dl{background:#0f3b33;color:#fff;border-radius:10px;padding:10px 20px;font-size:15px;font-weight:600;text-decoration:none}a.dl[aria-disabled=true]{opacity:.5;pointer-events:none}
+iframe{flex:1;border:0;width:100%;background:#525659}.msg{color:#fff;text-align:center;margin:40px}</style></head>
+<body><div class="bar"><a class="dl" id="dl" aria-disabled="true" href="#">Download PDF</a></div><div class="msg" id="msg">Preparing receipt…</div></body></html>`);
   w.document.close();
+  import('./receiptPdf.js').then(async m => {
+    const doc = await m.buildReceiptPdf({ payment, plan, plotNumber, project, summary, area });
+    const name = m.receiptFileName(payment, plan);
+    const url = URL.createObjectURL(doc.output('blob'));
+    const d = w.document, a = d.getElementById('dl'), msg = d.getElementById('msg');
+    a.href = url; a.download = name; a.removeAttribute('aria-disabled');
+    const fr = d.createElement('iframe'); fr.title = 'Receipt ' + (payment.receipt_no || ''); fr.src = url + '#toolbar=0&navpanes=0';
+    msg.replaceWith(fr);
+  }).catch(e => { try { w.document.getElementById('msg').textContent = 'Could not make the PDF: ' + (e?.message || e); } catch {} });
 }
 // Totals as at a given payment (for the receipt).
 export function receiptSummary(plan, payments, payment) {

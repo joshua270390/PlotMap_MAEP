@@ -144,7 +144,7 @@ export default function EmiPage({ pin }) {
           <td><b>{inr(x.amount)}</b></td>
           <td>{x.mode}<small>{x.reference || '—'}</small></td>
           <td><small className="emi-rno">{x.receipt_no}</small></td>
-          <td className="emi-rowbtns"><button className="emi-btn" onClick={() => openReceipt({ payment: x, plan: r.plan, plotNumber: r.unit, project: projectName(projects, r.projectId), summary: receiptSummary(r.plan, r.pays, x) })}>Receipt</button>{x.proof_path ? <button className="emi-btn" onClick={() => viewProof(x)}>Proof</button> : null}<button className="emi-btn" onClick={() => setOpen(r.k)}>Open</button></td>
+          <td className="emi-rowbtns"><button className="emi-btn" onClick={() => openReceipt({ payment: x, plan: r.plan, plotNumber: r.unit, project: projectName(projects, r.projectId), summary: receiptSummary(r.plan, r.pays, x), area: rowArea(r) })}>Receipt</button>{x.proof_path ? <button className="emi-btn" onClick={() => viewProof(x)}>Proof</button> : null}<button className="emi-btn" onClick={() => setOpen(r.k)}>Open</button></td>
         </tr>)}
         {!paidRows.length && <tr><td colSpan="7" className="emi-empty">No payments in this period.</td></tr>}
       </tbody>
@@ -207,7 +207,7 @@ function EmiDrawer({ row, projects, busy, post, viewProof, onClose }) {
     setProof(null); setProofKey(k => k + 1);
     setPay(v => ({ ...v, amount: p?.emi_amount || '', reference: '', note: '' }));
     const all = [...row.pays, d.payment];
-    openReceipt({ payment: d.payment, plan: p, plotNumber: plotNo, project: proj, summary: receiptSummary(p, all, d.payment) });
+    openReceipt({ payment: d.payment, plan: p, plotNumber: plotNo, project: proj, summary: receiptSummary(p, all, d.payment), area: rowArea(row) });
   });
   const portal = window.location.origin + '/customer';
   const makeLogin = () => run(() => post({ action: 'create-login', phone: f.phone, name: f.customer_name }), 'Login ready. Send it on WhatsApp now – the password is shown only once.').then(d => d && setLogin(d));
@@ -264,7 +264,7 @@ function EmiDrawer({ row, projects, busy, post, viewProof, onClose }) {
         {row.pays.map(x => <div className="emi-pay" key={x.id}>
           <div><b>{inr(x.amount)}</b> · {fmtDate(x.paid_on)} · {x.mode}<small>{x.receipt_no}{x.reference ? ' · ' + x.reference : ''}</small></div>
           <div className="emi-pay-btns">
-            <button className="emi-btn" onClick={() => openReceipt({ payment: x, plan: p, plotNumber: plotNo, project: proj, summary: receiptSummary(p, row.pays, x) })}>Receipt</button>
+            <button className="emi-btn" onClick={() => openReceipt({ payment: x, plan: p, plotNumber: plotNo, project: proj, summary: receiptSummary(p, row.pays, x), area: rowArea(row) })}>Receipt</button>
             {x.proof_path ? <button className="emi-btn" onClick={() => viewProof(x)}>Proof</button>
               : <label className="emi-btn emi-upload">Add proof<input type="file" accept="image/*,application/pdf" onChange={async e => { const file = e.target.files?.[0]; e.target.value = ''; if (!file) return; try { const pr = await readProof(file); await run(() => post({ action: 'upload-proof', payment_id: x.id, proof: pr }), 'Proof saved for receipt ' + x.receipt_no + '.'); } catch (er) { setMsg({ ok: false, t: er.message }); } }} /></label>}
             <a className="emi-btn wa" target="_blank" rel="noreferrer" href={waLink(p.phone, `Dear ${p.customer_name}, we have received ${inr(x.amount)} on ${fmtDate(x.paid_on)} for ${proj} ${unitTxt}. Receipt no. ${x.receipt_no}. Download your receipt: ${portal}\n- Mary Ann Elite Properties`)}>WhatsApp</a>
@@ -315,3 +315,6 @@ async function readProof(file) {
   const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.onerror = () => rej(new Error('Could not read the file.')); fr.readAsDataURL(blob); });
   return { name, type: blob.type || file.type, size: blob.size, data };
 }
+
+// Total sq ft of a customer's plots (for the receipt).
+const rowArea = row => (row.items || []).reduce((t, i) => t + Number(i.plot?.area_sqft || 0), 0);

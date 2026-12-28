@@ -69,9 +69,13 @@ with sync_playwright() as p:
     check(rec.locator('text=Print / Save as PDF').count() == 0, 'no Print / Save as PDF button on the receipt')
     with rec.expect_download() as dl: rec.locator('a#dl').click()
     path = '/tmp/emi_receipt.pdf'; dl.value.save_as(path)
-    import subprocess; txt = subprocess.run(['pdftotext', '-layout', path, '-'], capture_output=True, text=True).stdout
-    check(dl.value.suggested_filename.endswith('.pdf') and '36, 37, 38 & 39' in txt and 'PAYMENT RECEIPT' in txt and 'MAEP/2026-27/00010' in txt, 'Download PDF saves the receipt PDF with all 4 units')
-    check('87,706' in txt and 'Balance payable' in txt and 'DUBAI OFFICE' in txt, 'PDF has amounts, balance and both offices')
+    import subprocess, shutil
+    raw = open(path, 'rb').read()
+    check(dl.value.suggested_filename.endswith('.pdf') and raw[:5] == b'%PDF-' and len(raw) > 20000, 'Download PDF saves a real PDF file')
+    if shutil.which('pdftotext'):  # text checks only where poppler is installed
+        txt = subprocess.run(['pdftotext', '-layout', path, '-'], capture_output=True, text=True).stdout
+        check('36, 37, 38 & 39' in txt and 'PAYMENT RECEIPT' in txt and 'MAEP/2026-27/00010' in txt, 'receipt PDF lists all 4 units and the receipt no.')
+        check('87,706' in txt and 'Balance payable' in txt and 'DUBAI OFFICE' in txt, 'PDF has amounts, balance and both offices')
     pg.wait_for_timeout(500)
     check(d.get_by_role('button', name='Proof').count() >= 1, 'saved receipt has a Proof button')
     d.locator('.emi-upload input').first.set_input_files({'name': 'old.png', 'mimeType': 'image/png', 'buffer': png}); pg.wait_for_timeout(800)

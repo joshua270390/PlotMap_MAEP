@@ -23,7 +23,7 @@ def route(r):
                       'plots': plots, 'plans': DB['plans'], 'payments': DB['payments'], 'accounts': []})
         b = json.loads(r.request.post_data or '{}'); posts.append(b)
         if b['action'] == 'save-plan':
-            p = DB['plans'][0]; p.update({k: b[k] for k in ('total_amount', 'months', 'emi_amount')}); p['plot_ids'] = b['plot_ids']
+            p = DB['plans'][0]; p.update({k: b[k] for k in ('total_amount', 'months', 'emi_amount')}); p['plot_ids'] = b['plot_ids']; p['total_area_sqft'] = float(b.get('total_area_sqft') or 0); p['registration_amount'] = float(b.get('registration_amount') or 0)
             return j({'ok': True, 'plan': p})
         if b['action'] == 'add-payment':
             x = {'id': 2, 'plan_id': 7, 'amount': float(b['amount']), 'paid_on': b['paid_on'], 'mode': b['mode'], 'reference': '', 'note': '', 'receipt_no': 'MAEP/2026-27/00010', 'proof_path': 'plan-7/x.png' if b.get('proof') else ''}
@@ -52,6 +52,8 @@ with sync_playwright() as p:
     check(i_proof < i_save, 'Payment proof upload is above Save & make receipt')
     d.get_by_role('button', name='Edit plan').click(); pg.wait_for_timeout(200)
     check(d.get_by_text('Total value of 4 plots').count() == 1, 'plan form asks for the total value of 4 plots')
+    d.get_by_label('Total area (sq ft)').fill('3520'); d.get_by_label('Registration charges (₹)').fill('100000')
+    check('Rate ₹299 per sq ft' in d.inner_text(), 'plan form shows the rate per sq ft')
     d.get_by_role('button', name='Save plan').click(); pg.wait_for_timeout(800)
     sp = [x for x in posts if x['action'] == 'save-plan']
     check(sp and sp[-1].get('id') == 7 and sorted(sp[-1]['plot_ids']) == [1036, 1037, 1038, 1039] and sp[-1]['plot_id'] == 1039, 'save-plan updates plan 7 with all 4 plots')
@@ -76,6 +78,7 @@ with sync_playwright() as p:
         txt = subprocess.run(['pdftotext', '-layout', path, '-'], capture_output=True, text=True).stdout
         check('36, 37, 38 & 39' in txt and 'PAYMENT RECEIPT' in txt and 'MAEP/2026-27/00010' in txt, 'receipt PDF lists all 4 units and the receipt no.')
         check('87,706' in txt and 'Balance payable' in txt and 'DUBAI OFFICE' in txt, 'PDF has amounts, balance and both offices')
+        check('3,520 sq ft' in txt and '299 per sq ft' in txt and '1,00,000' in txt and '11,52,480' in txt and '10,39,774' in txt, 'PDF shows total area, rate, registration, total amount and balance')
     pg.wait_for_timeout(500)
     check(d.get_by_role('button', name='Proof').count() >= 1, 'saved receipt has a Proof button')
     d.locator('.emi-upload input').first.set_input_files({'name': 'old.png', 'mimeType': 'image/png', 'buffer': png}); pg.wait_for_timeout(800)

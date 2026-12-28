@@ -52,15 +52,16 @@ export default async function handler(request) {
   ]);
   if (!plans.ok) return json({ ok: false, error: "Could not load your plots." }, 502);
   const myBookings = (bookings.data || []).filter(b => normalizeIndianMobile(b.phone) === phone);
-  const plotIds = [...new Set([...plans.data.map(p => p.plot_id), ...myBookings.map(b => b.plot_id)])].filter(Boolean);
+  const planPlots = p => [...new Set([p.plot_id, ...(Array.isArray(p.plot_ids) ? p.plot_ids : [])].map(String))];
+  const plotIds = [...new Set([...plans.data.flatMap(planPlots), ...myBookings.map(b => String(b.plot_id))])].filter(Boolean);
   const planIds = plans.data.map(p => p.id);
   const [plots, payments] = await Promise.all([
     plotIds.length ? db(c, "GET", c.plots, new URLSearchParams({ select: "id,project_id,plot_number,area_sqft,status", id: "in.(" + plotIds.join(",") + ")" }).toString()) : { ok: true, data: [] },
     planIds.length ? db(c, "GET", "emi_payments", new URLSearchParams({ select: "id,plan_id,amount,paid_on,mode,reference,receipt_no", plan_id: "in.(" + planIds.join(",") + ")", order: "paid_on,id" }).toString()) : { ok: true, data: [] },
   ]);
   const plotById = new Map((plots.data || []).map(p => [String(p.id), p]));
-  const items = plans.data.map(p => ({ ...p, plot: plotById.get(String(p.plot_id)) || null, payments: (payments.data || []).filter(x => x.plan_id === p.id) }));
-  myBookings.filter(b => !plans.data.some(p => String(p.plot_id) === String(b.plot_id)))
+  const items = plans.data.map(p => ({ ...p, plot: plotById.get(String(p.plot_id)) || null, plots: planPlots(p).map(id => plotById.get(id)).filter(Boolean), payments: (payments.data || []).filter(x => x.plan_id === p.id) }));
+  myBookings.filter(b => !plans.data.some(p => planPlots(p).includes(String(b.plot_id))))
     .forEach(b => items.push({ id: null, project_id: b.project_id, plot_id: b.plot_id, customer_name: b.customer_name, phone, status: b.status, plot: plotById.get(String(b.plot_id)) || null, payments: [] }));
   return json({ ok: true, name: acc.data[0].name || items[0]?.customer_name || "", phone, items });
 }

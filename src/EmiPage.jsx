@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import './EmiPage.css';
-import { loadProjects, projectName, schedule, inr, fmtDate, today, openReceipt, receiptSummary, waLink, loadLayout, unitNo } from './emi.js';
+import { loadProjects, projectName, inr, fmtDate, today, openReceipt, receiptSummary, waLink, loadLayout, groupEmiRows, unitsLabel } from './emi.js';
 
 // Admin: EMI plans, payments + receipts and customer logins for every Sold/Booked plot.
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -44,6 +44,16 @@ export default function EmiPage({ pin }) {
     } finally { setBusy(false); }
   };
 
+  // Opens the uploaded payment proof (screenshot / PDF) in a new tab.
+  const viewProof = async x => {
+    const w = window.open('', '_blank');
+    try {
+      const r = await fetch('/api/emi', { method: 'POST', headers, body: JSON.stringify({ action: 'proof-url', payment_id: x.id }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Could not open the proof.');
+      if (w) w.location.href = d.url; else window.location.href = d.url;
+    } catch (e) { if (w) w.close(); alert(e.message); }
+  };
   // Unit numbers (as shown on the map) for every project in the list.
   useEffect(() => {
     if (!data || !projects.length) return;
@@ -51,24 +61,9 @@ export default function EmiPage({ pin }) {
     ids.forEach(id => { const pr = projects.find(p => Number(p.id) === id); if (pr && !units[id]) loadLayout(pr.key).then(l => setUnits(u => ({ ...u, [id]: l.labels }))); });
   }, [data, projects]);
 
-  // One row per Sold/Booked plot (booking), merged with its EMI plan.
-  const rows = useMemo(() => {
-    if (!data) return [];
-    const plotById = new Map(data.plots.map(p => [String(p.id), p]));
-    const planByPlot = new Map(data.plans.map(p => [p.project_id + ':' + p.plot_id, p]));
-    const accByPhone = new Map(data.accounts.map(a => [a.phone, a]));
-    const seen = new Set(), out = [];
-    const add = (projectId, plotId, booking, plan) => {
-      const k = projectId + ':' + plotId; if (seen.has(k)) return; seen.add(k);
-      const pays = plan ? data.payments.filter(x => x.plan_id === plan.id) : [];
-      const phone = String(plan?.phone || booking?.phone || '').replace(/\D/g, '').slice(-10);
-      out.push({ k, projectId, plotId, booking, plan, pays, phone, name: plan?.customer_name || booking?.customer_name || '',
-        plot: plotById.get(String(plotId)), unit: unitNo(units[Number(projectId)], plotById.get(String(plotId))?.plot_number), sch: plan ? schedule(plan, pays) : null, acc: accByPhone.get(phone) });
-    };
-    data.bookings.forEach(b => add(b.project_id, b.plot_id, b, planByPlot.get(b.project_id + ':' + b.plot_id)));
-    data.plans.forEach(p => add(p.project_id, p.plot_id, null, p));
-    return out;
-  }, [data, units]);
+  // One row per customer: same name + mobile number in a project are grouped
+  // (all their Sold/Booked plots), merged with the EMI plan that covers them.
+  const rows = useMemo(() => groupEmiRows(data, id => units[id]), [data, units]);
   const in7 = (() => { const d = new Date(); d.setDate(d.getDate() + 7); return d.toISOString().slice(0, 10); })();
   const shown = rows.filter(r => (proj === 'all' || String(r.projectId) === proj)
     && (!q || [r.name, r.phone, r.unit].some(v => String(v || '').toLowerCase().includes(q.toLowerCase())))
@@ -131,7 +126,7 @@ export default function EmiPage({ pin }) {
     {tab === 'paid' && data && <div className="emi-paidbar">
       <select className="emi-payer" value={payer} onChange={e => setPayer(e.target.value)} aria-label="Paid customer">
         <option value="all">All paid customers ({payers.length})</option>
-        {payers.map(r => <option key={r.k} value={r.k}>{(r.name || 'Customer') + ' · ' + projectName(projects, r.projectId) + ' · Unit ' + r.unit}</option>)}
+        {payers.map(r => <option key={r.k} value={r.k}>{(r.name || 'Customer') + ' · ' + projectName(projects, r.projectId) + ' · ' + unitsLabel(r)}</option>)}
       </select>
       <select value={period} onChange={e => setPeriod(e.target.value)} aria-label="Payment date">{PERIODS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
       {period === 'custom' && <><label>From <input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label><label>To <input type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></label></>}
@@ -145,11 +140,11 @@ export default function EmiPage({ pin }) {
         {pagePaid.map(({ x, r }) => <tr key={x.id}>
           <td><b>{fmtDate(x.paid_on)}</b>{x.note ? <small>{x.note}</small> : null}</td>
           <td><b>{r.name || '—'}</b><small>{r.phone}</small></td>
-          <td>{projectName(projects, r.projectId)}<small>Unit {r.unit}</small></td>
+          <td>{projectName(projects, r.projectId)}<small>{unitsLabel(r)}</small></td>
           <td><b>{inr(x.amount)}</b></td>
           <td>{x.mode}<small>{x.reference || '—'}</small></td>
           <td><small className="emi-rno">{x.receipt_no}</small></td>
-          <td className="emi-rowbtns"><button className="emi-btn" onClick={() => openReceipt({ payment: x, plan: r.plan, plotNumber: r.unit, project: projectName(projects, r.projectId), summary: receiptSummary(r.plan, r.pays, x) })}>Receipt</button><button className="emi-btn" onClick={() => setOpen(r.k)}>Open</button></td>
+          <td className="emi-rowbtns"><button className="emi-btn" onClick={() => openReceipt({ payment: x, plan: r.plan, plotNumber: r.unit, project: projectName(projects, r.projectId), summary: receiptSummary(r.plan, r.pays, x) })}>Receipt</button>{x.proof_path ? <button className="emi-btn" onClick={() => viewProof(x)}>Proof</button> : null}<button className="emi-btn" onClick={() => setOpen(r.k)}>Open</button></td>
         </tr>)}
         {!paidRows.length && <tr><td colSpan="7" className="emi-empty">No payments in this period.</td></tr>}
       </tbody>
@@ -158,7 +153,7 @@ export default function EmiPage({ pin }) {
       <tbody>
         {pageRows.map(r => <tr key={r.k}>
           <td><b>{r.name || '—'}</b><small>{r.phone}</small></td>
-          <td>{projectName(projects, r.projectId)}<small>Unit {r.unit}{r.booking ? ' · ' + r.booking.status : ''}</small></td>
+          <td>{projectName(projects, r.projectId)}<small>{unitsLabel(r)}{r.booking ? ' · ' + r.booking.status : ''}</small></td>
           <td>{r.plan ? <>{inr(r.plan.emi_amount)} × {r.plan.months}<small>Total {inr(r.plan.total_amount)}</small></> : <span className="emi-muted">No plan</span>}</td>
           <td>{r.sch ? <>{inr(r.sch.paid)}<small>Bal {inr(r.sch.balance)}</small></> : '—'}</td>
           <td>{r.sch ? (r.sch.overdue.length ? <span className="emi-badge emi-bad">{r.sch.overdue.length} overdue</span> : r.sch.next ? <>{fmtDate(r.sch.next.due)}<small>{inr(r.sch.next.amount - r.sch.next.paid)}</small></> : <span className="emi-badge emi-ok">Completed</span>) : '—'}</td>
@@ -180,11 +175,11 @@ export default function EmiPage({ pin }) {
         </div>
       </div>
     </div>}
-    {current && <EmiDrawer row={current} projects={projects} busy={busy} post={post} onClose={() => setOpen(null)} />}
+    {current && <EmiDrawer row={current} projects={projects} busy={busy} post={post} viewProof={viewProof} onClose={() => setOpen(null)} />}
   </div>;
 }
 
-function EmiDrawer({ row, projects, busy, post, onClose }) {
+function EmiDrawer({ row, projects, busy, post, viewProof, onClose }) {
   const p = row.plan;
   const [f, setF] = useState(() => ({
     customer_name: p?.customer_name || row.name, phone: p?.phone || row.phone,
@@ -193,7 +188,7 @@ function EmiDrawer({ row, projects, busy, post, onClose }) {
   }));
   const [pay, setPay] = useState({ amount: p?.emi_amount || '', paid_on: today(), mode: 'UPI', reference: '', note: '' });
   const [msg, setMsg] = useState(null), [login, setLogin] = useState(null), [editPlan, setEditPlan] = useState(!p);
-  const proj = projectName(projects, row.projectId), plotNo = row.unit;
+  const proj = projectName(projects, row.projectId), plotNo = row.unit, unitTxt = unitsLabel(row);
   const set = k => e => setF(v => ({ ...v, [k]: e.target.value }));
   // EMI is worked out from Total, Advance and Months: whole rupees each month,
   // the last instalment takes the few rupees left over.
@@ -203,9 +198,13 @@ function EmiDrawer({ row, projects, busy, post, onClose }) {
     const emi = Math.floor(t / m); return { emi, last: t - emi * (m - 1), balance: t, months: m };
   })();
   const run = async (fn, ok) => { setMsg(null); try { const d = await fn(); setMsg({ ok: true, t: typeof ok === 'function' ? ok(d) : ok }); return d; } catch (e) { setMsg({ ok: false, t: e.message }); } };
-  const savePlan = () => run(() => (emiCalc ? post({ action: 'save-plan', project_id: row.projectId, plot_id: row.plotId, booking_id: row.booking?.id, ...f, emi_amount: emiCalc.emi }) : Promise.reject(new Error('Enter Total plot value, Advance (less than total) and Number of months.'))), 'EMI plan saved.').then(d => d && setEditPlan(false));
-  const addPay = () => run(() => post({ action: 'add-payment', plan_id: p.id, ...pay }), d => 'Payment saved. Receipt ' + d.payment.receipt_no + '.').then(d => {
+  // A combined plan covers every plot of this customer (row.plotIds); it stays on its first plot.
+  const savePlan = () => run(() => (emiCalc ? post({ action: 'save-plan', id: p?.id, project_id: row.projectId, plot_id: Number(p?.plot_id || row.plotIds[0]), plot_ids: row.plotIds.map(Number), booking_id: p?.booking_id || row.booking?.id, ...f, emi_amount: emiCalc.emi }) : Promise.reject(new Error('Enter Total plot value, Advance (less than total) and Number of months.'))), 'EMI plan saved.').then(d => d && setEditPlan(false));
+  const [proof, setProof] = useState(null), [proofKey, setProofKey] = useState(0);
+  const pickProof = async e => { setMsg(null); try { setProof(await readProof(e.target.files?.[0])); } catch (er) { setProof(null); setProofKey(k => k + 1); setMsg({ ok: false, t: er.message }); } };
+  const addPay = () => run(() => post({ action: 'add-payment', plan_id: p.id, ...pay, proof }), d => 'Payment saved. Receipt ' + d.payment.receipt_no + '.' + (d.proofError ? ' ' + d.proofError : proof ? ' Proof uploaded.' : '')).then(d => {
     if (!d) return;
+    setProof(null); setProofKey(k => k + 1);
     setPay(v => ({ ...v, amount: p?.emi_amount || '', reference: '', note: '' }));
     const all = [...row.pays, d.payment];
     openReceipt({ payment: d.payment, plan: p, plotNumber: plotNo, project: proj, summary: receiptSummary(p, all, d.payment) });
@@ -215,8 +214,10 @@ function EmiDrawer({ row, projects, busy, post, onClose }) {
   const sch = row.sch;
   return <div className="emi-drawer-bg" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
     <aside className="emi-drawer" role="dialog" aria-label="EMI details">
-      <header><div><h2>{row.name || 'Customer'}</h2><p>{proj} · Unit {plotNo} · {row.phone}</p></div><button className="emi-x" onClick={onClose} aria-label="Close">×</button></header>
+      <header><div><h2>{row.name || 'Customer'}</h2><p>{proj} · {unitTxt} · {row.phone}</p></div><button className="emi-x" onClick={onClose} aria-label="Close">×</button></header>
       {msg && <div className={'emi-msg ' + (msg.ok ? 'ok' : 'bad')}>{msg.t}</div>}
+      {p && row.uncovered.length > 0 && <div className="emi-adv-note"><p><b>{row.uncovered.length === 1 ? 'Unit ' : 'Units '}{row.uncovered.join(', ')} of this customer {row.uncovered.length === 1 ? 'is' : 'are'} not in this EMI plan yet.</b> Open Edit plan, check the total value for all {row.items.length} plots and save, to make one plan and one receipt for all of them.</p></div>}
+      {!p && row.items.length > 1 && <div className="emi-adv-note"><p><b>{row.items.length} plots: {unitTxt}.</b> One EMI plan and one receipt will cover all of them. Enter the total value of all {row.items.length} plots.</p></div>}
 
       {sch && !editPlan && <section className="emi-sum">
         <div><span>Total</span><b>{inr(sch.total)}</b></div><div><span>Paid</span><b>{inr(sch.paid)}</b></div>
@@ -233,7 +234,7 @@ function EmiDrawer({ row, projects, busy, post, onClose }) {
         <div className="emi-grid">
           <label>Customer name<input value={f.customer_name} onChange={set('customer_name')} /></label>
           <label>Mobile<input value={f.phone} onChange={set('phone')} inputMode="numeric" /></label>
-          <label>Total plot value (₹)<input type="number" value={f.total_amount} onChange={set('total_amount')} /></label>
+          <label>{row.items.length > 1 ? 'Total value of ' + row.items.length + ' plots (₹)' : 'Total plot value (₹)'}<input type="number" value={f.total_amount} onChange={set('total_amount')} /></label>
           <label>Advance / booking amount (₹)<input type="number" value={f.advance_amount} onChange={set('advance_amount')} /></label>
           <label>Number of months<input type="number" min="1" max="360" value={f.months} onChange={set('months')} /></label>
           <label><span>EMI per month (₹) <small className="emi-auto">auto</small></span><input className="emi-calc" readOnly tabIndex={-1} value={emiCalc ? inr(emiCalc.emi) : ''} placeholder="Fills automatically" />
@@ -251,6 +252,10 @@ function EmiDrawer({ row, projects, busy, post, onClose }) {
           <label>Mode<select value={pay.mode} onChange={e => setPay(v => ({ ...v, mode: e.target.value }))}>{['UPI', 'Cash', 'Bank', 'Cheque'].map(m => <option key={m}>{m}</option>)}</select></label>
           <label>UTR / reference<input value={pay.reference} onChange={e => setPay(v => ({ ...v, reference: e.target.value }))} /></label>
         </div>
+        <label className="emi-proof">Payment proof <small>(UPI screenshot, cheque or bank slip – photo or PDF, optional)</small>
+          <input key={proofKey} type="file" accept="image/*,application/pdf" onChange={pickProof} />
+          {proof && <span className="emi-proof-sel">{proof.name} · {Math.max(1, Math.round(proof.size / 1024))} KB <button type="button" className="emi-link" onClick={() => { setProof(null); setProofKey(k => k + 1); }}>Remove</button></span>}
+        </label>
         <div className="emi-actions"><button className="emi-btn primary" disabled={busy} onClick={addPay}>Save &amp; make receipt</button></div>
       </section>}
 
@@ -260,7 +265,9 @@ function EmiDrawer({ row, projects, busy, post, onClose }) {
           <div><b>{inr(x.amount)}</b> · {fmtDate(x.paid_on)} · {x.mode}<small>{x.receipt_no}{x.reference ? ' · ' + x.reference : ''}</small></div>
           <div className="emi-pay-btns">
             <button className="emi-btn" onClick={() => openReceipt({ payment: x, plan: p, plotNumber: plotNo, project: proj, summary: receiptSummary(p, row.pays, x) })}>Receipt</button>
-            <a className="emi-btn wa" target="_blank" rel="noreferrer" href={waLink(p.phone, `Dear ${p.customer_name}, we have received ${inr(x.amount)} on ${fmtDate(x.paid_on)} for ${proj} Unit ${plotNo}. Receipt no. ${x.receipt_no}. Download your receipt: ${portal}\n- Mary Ann Elite Properties`)}>WhatsApp</a>
+            {x.proof_path ? <button className="emi-btn" onClick={() => viewProof(x)}>Proof</button>
+              : <label className="emi-btn emi-upload">Add proof<input type="file" accept="image/*,application/pdf" onChange={async e => { const file = e.target.files?.[0]; e.target.value = ''; if (!file) return; try { const pr = await readProof(file); await run(() => post({ action: 'upload-proof', payment_id: x.id, proof: pr }), 'Proof saved for receipt ' + x.receipt_no + '.'); } catch (er) { setMsg({ ok: false, t: er.message }); } }} /></label>}
+            <a className="emi-btn wa" target="_blank" rel="noreferrer" href={waLink(p.phone, `Dear ${p.customer_name}, we have received ${inr(x.amount)} on ${fmtDate(x.paid_on)} for ${proj} ${unitTxt}. Receipt no. ${x.receipt_no}. Download your receipt: ${portal}\n- Mary Ann Elite Properties`)}>WhatsApp</a>
             <button className="emi-btn ghost" onClick={() => { if (window.confirm('Delete this payment? Receipt ' + x.receipt_no + ' will be removed (the number is not reused).')) run(() => post({ action: 'delete-payment', id: x.id }), 'Payment deleted.'); }}>Delete</button>
           </div>
         </div>)}
@@ -269,7 +276,7 @@ function EmiDrawer({ row, projects, busy, post, onClose }) {
       {sch && <section className="emi-card"><h3>EMI schedule</h3>
         {sch.advanceDue > 0 && <p className="emi-muted">Advance still due: {inr(sch.advanceDue)}</p>}
         <div className="emi-sched">{sch.rows.map(s => <div key={s.no} className={'s-' + s.status.replace(' ', '').toLowerCase()}><span>#{s.no}</span><span>{fmtDate(s.due)}</span><span>{inr(s.amount)}</span><span>{s.status}</span></div>)}</div>
-        {sch.next && <a className="emi-btn wa" target="_blank" rel="noreferrer" href={waLink(p.phone, `Dear ${p.customer_name}, gentle reminder: your EMI of ${inr(sch.next.amount - sch.next.paid)} for ${proj} Unit ${plotNo} is due on ${fmtDate(sch.next.due)}.${sch.overdue.length ? ' Overdue amount: ' + inr(sch.overdueAmount) + '.' : ''} View your EMI details: ${portal}\n- Mary Ann Elite Properties`)}>Send reminder on WhatsApp</a>}
+        {sch.next && <a className="emi-btn wa" target="_blank" rel="noreferrer" href={waLink(p.phone, `Dear ${p.customer_name}, gentle reminder: your EMI of ${inr(sch.next.amount - sch.next.paid)} for ${proj} ${unitTxt} is due on ${fmtDate(sch.next.due)}.${sch.overdue.length ? ' Overdue amount: ' + inr(sch.overdueAmount) + '.' : ''} View your EMI details: ${portal}\n- Mary Ann Elite Properties`)}>Send reminder on WhatsApp</a>}
       </section>}
 
       <section className="emi-card"><h3>Customer login</h3>
@@ -284,4 +291,27 @@ function EmiDrawer({ row, projects, busy, post, onClose }) {
       {p && !row.pays.length && <button className="emi-link danger" onClick={() => { if (window.confirm('Delete this EMI plan?')) run(() => post({ action: 'delete-plan', id: p.id }), 'Plan deleted.').then(d => d && onClose()); }}>Delete EMI plan</button>}
     </aside>
   </div>;
+}
+
+// Reads a payment proof for upload. Big photos are shrunk (max 1800 px, JPEG) so they fit the
+// server limit; PDFs and images must stay under 4 MB.
+const PROOF_MAX = 4 * 1024 * 1024;
+async function readProof(file) {
+  if (!file) return null;
+  const isImg = /^image\//.test(file.type), isPdf = file.type === 'application/pdf';
+  if (!isImg && !isPdf) throw new Error('Choose a photo (JPG, PNG) or a PDF.');
+  let blob = file, name = file.name || 'proof';
+  if (isImg && (file.size > 1.5 * 1024 * 1024 || !/jpeg|png|webp/.test(file.type))) {
+    try {
+      const bmp = await createImageBitmap(file);
+      const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+      cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+      blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.85)) || file;
+      if (blob !== file) name = name.replace(/\.[^.]*$/, '') + '.jpg';
+    } catch { /* keep the original file */ }
+  }
+  if (blob.size > PROOF_MAX) throw new Error('This file is ' + (blob.size / 1048576).toFixed(1) + ' MB. Please choose a file under 4 MB.');
+  const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.onerror = () => rej(new Error('Could not read the file.')); fr.readAsDataURL(blob); });
+  return { name, type: blob.type || file.type, size: blob.size, data };
 }

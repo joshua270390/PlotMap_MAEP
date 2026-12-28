@@ -63,3 +63,9 @@
 .emi-rno{font-family:ui-monospace,Menlo,monospace;font-size:12px}.emi-rowbtns{white-space:nowrap}.emi-rowbtns .emi-btn{width:auto;margin-left:6px}
 @media(max-width:640px){.emi-paidtotal{margin-left:0;width:100%}}
 .emi-paidbar select.emi-payer{min-width:220px;max-width:340px}
+.emi-proof{display:flex;flex-direction:column;gap:6px;margin-top:12px;font-size:12px;color:#475467;font-weight:600}
+.emi-proof small{font-weight:400;color:#667085}
+.emi-proof input[type=file]{font:inherit;font-size:13px;font-weight:400;padding:8px;border:1px dashed #d0d5dd;border-radius:9px;background:#fcfcfd}
+.emi-proof-sel{font-weight:400;color:#101828;display:flex;gap:8px;align-items:center}
+.emi-upload{position:relative;overflow:hidden;cursor:pointer}
+.emi-upload input{position:absolute;inset:0;opacity:0;cursor:pointer}

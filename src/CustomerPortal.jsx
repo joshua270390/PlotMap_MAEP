@@ -55,12 +55,15 @@ function PlotCard({ item, projects }) {
   const name = projectName(projects, item.project_id), plotId = item.plot?.plot_number ?? '';
   const [layout, setLayout] = useState(null);
   useEffect(() => { let off = false; if (proj) loadLayout(proj.key).then(l => !off && setLayout(l)); return () => { off = true; }; }, [proj?.key]);
-  const plotNo = layout ? unitNo(layout.labels, plotId) : '';
+  const plotList = item.plots?.length ? item.plots : item.plot ? [item.plot] : [];
+  const plotIds = plotList.map(p => String(p.plot_number ?? ''));
+  const plotNo = layout ? plotIds.map(id => unitNo(layout.labels, id)).sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true })).join(', ') : '';
+  const many = plotIds.length > 1;
   const sch = item.id ? schedule(item, item.payments) : null;
   const [showAll, setShowAll] = useState(false);
   return <section className="cp-card">
-    <div className="cp-head"><div><span>{name}</span><h2>Unit {plotNo}</h2></div><span className={'cp-status ' + String(item.plot?.status || item.status || '').toLowerCase()}>{item.plot?.status || item.status}</span></div>
-    <MiniMap geo={layout?.geo} plotId={plotId} unit={plotNo} />
+    <div className="cp-head"><div><span>{name}</span><h2>{many ? 'Units' : 'Unit'} {plotNo}</h2></div><span className={'cp-status ' + String(item.plot?.status || item.status || '').toLowerCase()}>{item.plot?.status || item.status}</span></div>
+    <MiniMap geo={layout?.geo} plotIds={plotIds.length ? plotIds : [plotId]} labels={layout?.labels} unit={plotNo} />
     {proj?.route && <a className="cp-maplink" href={proj.route + '/layout'}>Open full layout map →</a>}
     {!sch && <p className="cp-muted">EMI details will appear here once they are set up.</p>}
     {sch && <>
@@ -84,16 +87,16 @@ function PlotCard({ item, projects }) {
 }
 
 // Small layout map with the customer's plot highlighted.
-function MiniMap({ geo, plotId, unit }) {
+function MiniMap({ geo, plotIds, labels, unit }) {
   if (!geo) return <div className="cp-map cp-map-empty" />;
-  const want = String(plotId).trim().toLowerCase();
-  const mine = geo.P.find(r => String(r[0]).toLowerCase() === want);
+  const want = new Set(plotIds.map(v => String(v).trim().toLowerCase()));
+  const mine = geo.P.filter(r => want.has(String(r[0]).toLowerCase()));
   const b = geo.bounds;
   return <svg className="cp-map" viewBox={`${b.x} ${b.y} ${b.width} ${b.height}`} role="img" aria-label={'Layout map with unit ' + unit + ' highlighted'}>
     {(geo.G?.base || []).map((d, i) => <path key={'r' + i} d={d} className="cp-road" />)}
     {(geo.G?.park || []).map((d, i) => <path key={'k' + i} d={d} className="cp-park" />)}
-    {geo.P.map(r => <polygon key={r[0]} points={r[3]} className={r === mine ? 'cp-mine' : 'cp-plot'} />)}
-    {mine && <g><circle cx={mine[1]} cy={mine[2]} r={Math.max(b.width, b.height) * 0.035} className="cp-pulse" /><text x={mine[1]} y={mine[2]} className="cp-mine-label" fontSize={Math.max(b.width, b.height) * 0.03}>{unit}</text></g>}
+    {geo.P.map(r => <polygon key={r[0]} points={r[3]} className={mine.includes(r) ? 'cp-mine' : 'cp-plot'} />)}
+    {mine.map(m => <g key={'m' + m[0]}><circle cx={m[1]} cy={m[2]} r={Math.max(b.width, b.height) * (mine.length > 1 ? 0.02 : 0.035)} className="cp-pulse" /><text x={m[1]} y={m[2]} className="cp-mine-label" fontSize={Math.max(b.width, b.height) * (mine.length > 1 ? 0.02 : 0.03)}>{unitNo(labels, m[0])}</text></g>)}
   </svg>;
 }
 

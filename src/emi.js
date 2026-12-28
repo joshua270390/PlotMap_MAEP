@@ -137,3 +137,62 @@ export function receiptSummary(plan, payments, payment) {
   return { total: Number(plan.total_amount), paidUpTo, balanceAfter: Math.max(0, Number(plan.total_amount) - paidUpTo) };
 }
 export const waLink = (phone, text) => 'https://wa.me/91' + String(phone).replace(/\D/g, '').slice(-10) + '?text=' + encodeURIComponent(text);
+
+// Plot ids a plan covers: its own plot plus the other plots of a combined (multi-plot) plan.
+export const planPlotIds = plan => [...new Set([plan?.plot_id, ...(Array.isArray(plan?.plot_ids) ? plan.plot_ids : [])].filter(v => v != null && v !== '').map(String))];
+const normName = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const normPhone = s => String(s || '').replace(/\D/g, '').slice(-10);
+// One row per customer: Sold/Booked plots of the same project with the same name and
+// mobile number are grouped, so one EMI plan (and one receipt) can cover all of them.
+// labelsFor(projectId) gives the unit numbers shown on the map.
+export function groupEmiRows(data, labelsFor = () => ({})) {
+  if (!data) return [];
+  const plotById = new Map((data.plots || []).map(p => [String(p.id), p]));
+  const planByPlot = new Map();
+  (data.plans || []).forEach(p => planPlotIds(p).forEach(id => planByPlot.set(p.project_id + ':' + id, p)));
+  // Every plot once: bookings first, then plots that only have a plan.
+  const entries = [], seen = new Set();
+  const add = (projectId, plotId, booking, plan) => {
+    const k = projectId + ':' + plotId; if (seen.has(k)) return; seen.add(k);
+    entries.push({ projectId, plotId: String(plotId), booking, plan: plan || planByPlot.get(k) || null });
+  };
+  (data.bookings || []).forEach(b => add(b.project_id, b.plot_id, b, null));
+  (data.plans || []).forEach(p => planPlotIds(p).forEach(id => add(p.project_id, id, null, p)));
+  // Group: a plan keeps its plots together; plots without a plan join the customer's group.
+  const groups = new Map(), order = [];
+  const custKey = e => {
+    const name = e.plan?.customer_name || e.booking?.customer_name || '', phone = normPhone(e.plan?.phone || e.booking?.phone);
+    return e.projectId + ':' + (phone || '-') + ':' + normName(name);
+  };
+  const plansIn = new Map();
+  entries.forEach(e => { if (e.plan) { const ck = custKey(e); if (!plansIn.has(ck)) plansIn.set(ck, new Set()); plansIn.get(ck).add(e.plan.id); } });
+  entries.forEach(e => {
+    const ck = custKey(e), n = plansIn.get(ck)?.size || 0;
+    // Only one plan for this customer: unplanned plots join it. Several plans: each stays separate.
+    const gk = e.plan ? (n > 1 ? 'plan:' + e.plan.id : 'cust:' + ck) : (n === 1 ? 'cust:' + ck : n > 1 ? 'free:' + ck : 'cust:' + ck);
+    if (!groups.has(gk)) { groups.set(gk, []); order.push(gk); }
+    groups.get(gk).push(e);
+  });
+  const accByPhone = new Map((data.accounts || []).map(a => [a.phone, a]));
+  return order.map(gk => {
+    const es = groups.get(gk), plan = es.find(e => e.plan)?.plan || null, booking = es.find(e => e.booking)?.booking || null;
+    const projectId = es[0].projectId, labels = labelsFor(Number(projectId)) || {};
+    const items = es.map(e => {
+      const plot = plotById.get(e.plotId);
+      const label = String(plot?.plot_number ?? '').trim();
+      return { plotId: e.plotId, plot, booking: e.booking, unit: label ? (labels[label] ?? label) : '?' };
+    }).sort((a, b) => String(a.unit).localeCompare(String(b.unit), undefined, { numeric: true }));
+    const pays = plan ? (data.payments || []).filter(x => x.plan_id === plan.id) : [];
+    const phone = normPhone(plan?.phone || booking?.phone);
+    const covered = plan ? new Set(planPlotIds(plan)) : new Set();
+    return {
+      k: gk, projectId, plan, booking, bookings: items.map(i => i.booking).filter(Boolean), pays, phone,
+      name: plan?.customer_name || booking?.customer_name || '',
+      plotIds: items.map(i => i.plotId), items,
+      unit: items.map(i => i.unit).join(', '),
+      uncovered: plan ? items.filter(i => !covered.has(i.plotId)).map(i => i.unit) : [],
+      sch: plan ? schedule(plan, pays) : null, acc: accByPhone.get(phone),
+    };
+  });
+}
+export const unitsLabel = row => (row.items?.length > 1 ? 'Units ' : 'Unit ') + row.unit;

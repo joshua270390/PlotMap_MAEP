@@ -83,10 +83,7 @@ export async function buildReceiptPdf({ payment, plan, plotNumber, project, summ
   const proj = [{ label: 'Project', value: project || '' }, { label: many ? 'Plot Nos.' : 'Plot No.', value: units }];
   const sq = Number(plan.total_area_sqft || 0) > 0 ? Number(plan.total_area_sqft) : Number(area || 0);
   const plotCost = Number(summary.total || 0);
-  if (sq > 0) {
-    const rate = plotCost / sq, rateTxt = Math.abs(rate - Math.round(rate)) < 0.01 ? num(Math.round(rate)) : num(Math.round(rate * 100) / 100);
-    proj.push({ label: 'Total area / Rate', value: num(sq) + ' sq ft' + (many ? ' (' + String(plotNumber).split(',').length + ' plots)' : '') + (plotCost > 0 ? ' / ₹' + rateTxt + ' per sq ft' : '') });
-  }
+  if (sq > 0) proj.push({ label: 'Total area', value: num(sq) + ' sq ft' + (many ? ' (' + String(plotNumber).split(',').length + ' plots)' : '') });
   y = table(96, 'PROJECT DETAILS', '', proj) + 7;
 
   const regAmt = Number(plan.registration_amount || 0), total = plotCost + regAmt;

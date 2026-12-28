@@ -78,7 +78,7 @@ with sync_playwright() as p:
         txt = subprocess.run(['pdftotext', '-layout', path, '-'], capture_output=True, text=True).stdout
         check('36, 37, 38 & 39' in txt and 'PAYMENT RECEIPT' in txt and 'MAEP/2026-27/00010' in txt, 'receipt PDF lists all 4 units and the receipt no.')
         check('87,706' in txt and 'Balance payable' in txt and 'DUBAI OFFICE' in txt, 'PDF has amounts, balance and both offices')
-        check('3,520 sq ft' in txt and '299 per sq ft' in txt and '1,00,000' in txt and '11,52,480' in txt and '10,39,774' in txt, 'PDF shows total area, rate, registration, total amount and balance')
+        check('3,520 sq ft' in txt and 'per sq ft' not in txt and '1,00,000' in txt and '11,52,480' in txt and '10,39,774' in txt, 'PDF shows total area (no rate), registration, total amount and balance')
     pg.wait_for_timeout(500)
     check(d.get_by_role('button', name='Proof').count() >= 1, 'saved receipt has a Proof button')
     d.locator('.emi-upload input').first.set_input_files({'name': 'old.png', 'mimeType': 'image/png', 'buffer': png}); pg.wait_for_timeout(800)

@@ -175,6 +175,18 @@ const sideAlong = (p, pts, rot) => {
   return best || nearestSide(p, pts);
 };
 const distToPoly = (p, pts) => inPoly(p[0], p[1], pts) ? 0 : nearestSide(p, pts).dist;
+export const inPolyPts = inPoly;
+// Added dimensions with no plot under or right next to them (left over from a deleted plot): their keys.
+export function orphanDims(ax) {
+  const plots = ax.geometry.P.map(p => parsePts(p[3])).filter(q => q.length > 2);
+  if (!plots.length) return [];
+  const shorts = plots.map(q => { const xs = q.map(p => p[0]), ys = q.map(p => p[1]); return Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)); }).sort((a, b) => a - b);
+  const tol = Math.max(8, shorts[shorts.length >> 1] * 0.45), ts = ax.ad.textStyles || {};
+  return ax.dmList().filter(d => String(d.k)[0] === 'a').filter(d => {
+    const s = ts['dm:' + d.k] || {}, p = [+d.x + (+s.dx || 0), +d.y + (+s.dy || 0)];
+    return plots.every(q => distToPoly(p, q) > tol);
+  }).map(d => 'dm:' + d.k);
+}
 const upright = r => { let v = ((r % 360) + 540) % 360 - 180; if (v > 90) v -= 180; if (v <= -90) v += 180; return Math.round(v * 10) / 10; };
 
 // Where a point that sat near side i of `from` goes on `to` (same side, same distance along it and from it).

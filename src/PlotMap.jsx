@@ -6,6 +6,7 @@ import { COMPANY, LAYOUT, PROJECT } from './config.js';
 import { NAMES, PM, cents, inr } from './plots.js';
 import CanvasEditor from './CanvasEditor.jsx';
 import ShapeEditor from './ShapeEditor.jsx';
+import { TREE_SYMBOL } from './decorEdits.js';
 import { constrainMove, fxId, hasShadow, plotOfText, tStyle, tWrap } from './canvasStyle.js';
 
 // Editable text wrapper: move/rotate lives on the <g>, look lives on the <text>.
@@ -30,7 +31,7 @@ const ET = ({ k, s, cx, cy, children }) => {
   </g>;
 };
 
-const TREE = `<symbol id="tr1" viewBox="0 0 100 120"><ellipse cx="50" cy="111" rx="30" ry="7" fill="rgba(0,0,0,.24)"/><path class="tk" d="M44 112 L47 66 L53 66 L56 112Z"/><path class="tk" d="M50 88 L36 72 L40 70 L50 80Z"/><circle class="g1" cx="50" cy="46" r="34"/><circle class="g1" cx="25" cy="62" r="22"/><circle class="g1" cx="75" cy="62" r="22"/><circle class="g2" cx="48" cy="42" r="28"/><circle class="g2" cx="28" cy="57" r="16"/><circle class="g2" cx="72" cy="57" r="16"/><circle class="g3" cx="40" cy="32" r="13"/><circle class="g3" cx="63" cy="44" r="9"/><circle class="g3" cx="25" cy="52" r="7"/></symbol>`;
+const TREE = `<symbol id="tr1" viewBox="0 0 100 120"><ellipse cx="50" cy="111" rx="30" ry="7" fill="rgba(0,0,0,.24)"/><path class="tk" d="M44 112 L47 66 L53 66 L56 112Z"/><path class="tk" d="M50 88 L36 72 L40 70 L50 80Z"/><circle class="g1" cx="50" cy="46" r="34"/><circle class="g1" cx="25" cy="62" r="22"/><circle class="g1" cx="75" cy="62" r="22"/><circle class="g2" cx="48" cy="42" r="28"/><circle class="g2" cx="28" cy="57" r="16"/><circle class="g2" cx="72" cy="57" r="16"/><circle class="g3" cx="40" cy="32" r="13"/><circle class="g3" cx="63" cy="44" r="9"/><circle class="g3" cx="25" cy="52" r="7"/></symbol><symbol id="tr-c" viewBox="0 0 100 120"><ellipse cx="50" cy="112" rx="20" ry="5" fill="rgba(0,0,0,.22)"/><path class="tk" d="M46 112 Q49 78 54 42 L58 43 Q54 78 53 112Z"/><g transform="translate(56 42) scale(.92)"><path class="g2" transform="rotate(-70)" d="M0 0 Q18 -13 42 3 Q38 5 35 9 Q18 -3 0 4Z"/><path class="g1" transform="rotate(-35)" d="M0 0 Q18 -13 42 3 Q38 5 35 9 Q18 -3 0 4Z"/><path class="g2" transform="rotate(0)" d="M0 0 Q18 -13 42 3 Q38 5 35 9 Q18 -3 0 4Z"/><path class="g1" transform="rotate(30)" d="M0 0 Q18 -13 42 3 Q38 5 35 9 Q18 -3 0 4Z"/><path class="g2" transform="scale(-1 1) rotate(-70)" d="M0 0 Q18 -13 42 3 Q38 5 35 9 Q18 -3 0 4Z"/><path class="g1" transform="scale(-1 1) rotate(-35)" d="M0 0 Q18 -13 42 3 Q38 5 35 9 Q18 -3 0 4Z"/><path class="g2" transform="scale(-1 1) rotate(0)" d="M0 0 Q18 -13 42 3 Q38 5 35 9 Q18 -3 0 4Z"/><path class="g1" transform="scale(-1 1) rotate(30)" d="M0 0 Q18 -13 42 3 Q38 5 35 9 Q18 -3 0 4Z"/><path class="g3" d="M0 0 Q-3 -18 3 -30 Q4 -16 3 0Z"/></g><circle cx="52" cy="46" r="4.2" fill="#8a5a2b"/><circle cx="59.5" cy="47" r="4.2" fill="#6f4520"/><circle cx="56" cy="50.5" r="3.8" fill="#7d5026"/></symbol><symbol id="tr-p" viewBox="0 0 100 120"><ellipse cx="50" cy="112" rx="24" ry="6" fill="rgba(0,0,0,.22)"/><path class="tk" d="M45 112 L47 52 L53 52 L55 112Z"/><path d="M46 100h8M46 88h8M47 76h6M47 64h6" stroke="rgba(0,0,0,.28)" stroke-width="2"/><g transform="translate(50 52)"><ellipse class="g1" transform="rotate(-180) translate(23 0)" rx="24" ry="4.6"/><ellipse class="g2" transform="rotate(-160) translate(23 0)" rx="24" ry="4.6"/><ellipse class="g1" transform="rotate(-140) translate(23 0)" rx="24" ry="4.6"/><ellipse class="g2" transform="rotate(-120) translate(23 0)" rx="24" ry="4.6"/><ellipse class="g1" transform="rotate(-100) translate(23 0)" rx="24" ry="4.6"/><ellipse class="g2" transform="rotate(-80) translate(23 0)" rx="24" ry="4.6"/><ellipse class="g1" transform="rotate(-60) translate(23 0)" rx="24" ry="4.6"/><ellipse class="g2" transform="rotate(-40) translate(23 0)" rx="24" ry="4.6"/><ellipse class="g1" transform="rotate(-20) translate(23 0)" rx="24" ry="4.6"/><ellipse class="g2" transform="rotate(0) translate(23 0)" rx="24" ry="4.6"/><circle class="g3" r="7"/></g></symbol><symbol id="tr-pi" viewBox="0 0 100 120"><ellipse cx="50" cy="112" rx="24" ry="6" fill="rgba(0,0,0,.22)"/><path class="tk" d="M46 112 L46 90 L54 90 L54 112Z"/><path class="pi1" d="M50 6 L70 36 L60 36 L78 62 L66 62 L86 94 L14 94 L34 62 L22 62 L40 36 L30 36Z"/><path class="pi2" d="M50 6 L40 36 L30 36 L50 20Z M40 36 L22 62 L34 62 L50 44Z M34 62 L14 94 L32 94 L50 72Z"/></symbol>`;
 
 // Static drawing: never re-renders.
 const fillOf = c => c ? { fill: c } : undefined;
@@ -59,9 +60,9 @@ const Ground = memo(({ colors = {}, fills = {}, G }) => (
   </>
 ));
 const Trees = memo(({ G }) => {
-  const uses = useMemo(() => [...G.trees].sort((a, b) => a[1] - b[1]).map(([x, y, r], i) => {
-    const h = Math.abs(Math.round(x * 3 + y * 5)) % 5, w = r * 2.9 * (0.94 + h * 0.03), hh = w * 1.2;
-    return <use key={i} href="#tr1" x={x - w / 2} y={y - hh * 0.62} width={w} height={hh} />;
+  const uses = useMemo(() => [...G.trees].sort((a, b) => a[1] - b[1]).map(([x, y, r, t], i) => {
+    const h = Math.abs(Math.round(x * 3 + y * 5)) % 5, w = r * 2.9 * (0.94 + h * 0.03) * (t === 'c' ? 1.25 : 1), hh = w * 1.2;
+    return <use key={i} href={TREE_SYMBOL[t] || '#tr1'} x={x - w / 2} y={y - hh * 0.62} width={w} height={hh} />;
   }), [G]);
   return <><defs dangerouslySetInnerHTML={{ __html: TREE }} /><g className="trees">{uses}</g></>;
 });

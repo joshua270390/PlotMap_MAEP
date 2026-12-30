@@ -5,6 +5,7 @@
 //  Corners / sides snap onto nearby corners of other plots and roads (can be switched off).
 import { useEffect, useRef, useState } from 'react';
 import { allCorners, parsePts, pathToPts } from './shapeEdits.js';
+import DecorEditor from './DecorEditor.jsx';
 
 const toMap = (svg, cx, cy) => { const m = svg.getScreenCTM(); if (!m) return [cx, cy]; const p = new DOMPoint(cx, cy).matrixTransform(m.inverse()); return [p.x, p.y]; };
 
@@ -41,13 +42,14 @@ export default function ShapeEditor({ shape, geometry, ad, ovRef, actions }) {
     svg.addEventListener('pointermove', mv); return () => svg.removeEventListener('pointermove', mv);
   }, [drawing, ovRef]);
 
-  const sel = shape.sel;
+  const sel = shape.mode === 'decor' ? null : shape.sel;
   const isLine = sel?.kind === 'road' && sel.key.startsWith('nr:');
   const basePts = !sel ? null
     : sel.kind === 'plot' ? parsePts(geometry.P.find(p => p[0] === sel.id)?.[3])
     : isLine ? (ad.newRoads?.[sel.key.slice(3)]?.line || [])
     : pathToPts(geometry.G.base[+sel.key.slice(2)]);
   useEffect(() => { setLive(null); }, [sel?.kind, sel?.id, sel?.key]);
+  if (shape.mode === 'decor') return <DecorEditor shape={shape} geometry={geometry} ovRef={ovRef} actions={actions} k={k} />;
   const pts = live || basePts;
   const closed = !isLine;
 

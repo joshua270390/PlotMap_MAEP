@@ -1,3 +1,4 @@
+import { TREE_TYPES } from './decorEdits.js';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AD0, delDm, revertPlot, setDm, setPlot } from './adminData.js';
@@ -526,6 +527,7 @@ export default function AdminPanel({ panel, setPanel, ax, setAd, sel, selD, setC
               {shapeActions && <button className="tool" type="button" aria-pressed={Boolean(shape)} onClick={() => (shape ? shapeActions.stop() : shapeActions.start('edit'))}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 18 9 5l6 9 5-6" /><circle cx="4" cy="18" r="1.6" /><circle cx="9" cy="5" r="1.6" /><circle cx="15" cy="14" r="1.6" /><circle cx="20" cy="8" r="1.6" /></svg>{shape ? 'Close boundary & road tools' : 'Edit boundaries & roads'}
               </button>}
+              {shapeActions && !shape && <button className="tool" type="button" onClick={() => shapeActions.start('decor')}>🌳 Trees &amp; cars (move, plant, delete)</button>}
               <button className="tool" type="button" aria-pressed={addMode} onClick={() => { clearSel(); setAddMode(!addMode); }}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Add dimension label
               </button>
@@ -644,11 +646,48 @@ function RepairBtn({ actions }) {
   const [msg, setMsg] = useState('');
   return <div className="shape-repair">
     <button type="button" className="tool" onClick={() => { const n = actions.repairLabels(); setMsg(n ? n + ' dimension' + (n > 1 ? 's' : '') + ' moved back to the right plot.' : 'All dimensions are in the right plot.'); }}>🧹 Fix misplaced dimensions (whole map)</button>
+    {actions.removeOrphanDims && <button type="button" className="tool" onClick={() => { const n = actions.removeOrphanDims(); setMsg(n ? n + ' dimension' + (n > 1 ? 's' : '') + ' with no plot removed (Ctrl+Z brings back).' : 'No dimension is left without a plot.'); }}>🗑 Remove dimensions left without a plot</button>}
     {msg && <p className="hint">{msg}</p>}
   </div>;
 }
+function DecorPanel({ shape, actions, ax }) {
+  const g = ax.geometry, trees = g.G?.trees || [], cars = g.cars || [], tool = shape.tool || 'pick', sel = shape.sel;
+  const tree = sel?.kind === 'tree' && tool === 'pick' ? trees[sel.i] : null, car = sel?.kind === 'car' && tool === 'pick' ? cars[sel.i] : null;
+  const type = tree ? (tree[3] || 'n') : (shape.treeType || 'n');
+  return <div className="decor-card">
+    <div className="shape-modes decor-tools">
+      <button type="button" className={tool === 'pick' ? 'on' : ''} onClick={() => actions.setTool('pick')}>✋ Move / pick</button>
+      <button type="button" className={tool === 'tree' ? 'on' : ''} onClick={() => actions.setTool('tree')}>🌱 Plant tree</button>
+      <button type="button" className={tool === 'car' ? 'on' : ''} onClick={() => actions.setTool('car')}>🚗 Add car</button>
+    </div>
+    <p className="hint shape-how">{tool === 'tree' ? <>Click on the map where the new tree should grow.</>
+      : tool === 'car' ? <>Click the <b>start</b> of the road, then the <b>end</b>. The car drives up and down along it.{(shape.draft || []).length ? ' Now click the end.' : ''}</>
+      : <><b>Drag a tree</b> to move it anywhere. <b>Click a tree or a car</b> to pick it.</>}</p>
+    <div className="shape-w">{tree ? 'Change this tree to' : 'Tree type'}
+      <div className="decor-types">{TREE_TYPES.map(([k, l, ic]) => <button key={k} type="button" className={type === k ? 'on' : ''} aria-pressed={type === k} onClick={() => actions.setTreeType(k)}>{ic} {l}</button>)}</div>
+    </div>
+    {tree && <>
+      <div className="shape-sel"><b>Tree picked</b></div>
+      <div className="arow">
+        <button type="button" onClick={() => actions.sizeTree(sel.i, 1 / 1.2)}>− Smaller</button>
+        <button type="button" onClick={() => actions.sizeTree(sel.i, 1.2)}>＋ Bigger</button>
+        <button type="button" className="danger" onClick={() => actions.deleteTree(sel.i)}>Delete tree</button>
+      </div>
+    </>}
+    {car && <>
+      <div className="shape-sel"><b>Car picked</b></div>
+      <p className="hint">Drag its end dots to change where it drives.</p>
+      <div className="arow"><button type="button" className="danger" onClick={() => actions.deleteCar(sel.i)}>Delete car</button></div>
+    </>}
+    <p className="hint">{trees.length} tree{trees.length === 1 ? '' : 's'} · {cars.length} car{cars.length === 1 ? '' : 's'} · Delete key removes the picked one · Ctrl+Z undoes.</p>
+    {(Array.isArray(ax.ad.trees) || Array.isArray(ax.ad.cars)) && <div className="arow">
+      {Array.isArray(ax.ad.trees) && <button type="button" onClick={() => actions.resetDecor('trees')}>↺ Original trees</button>}
+      {Array.isArray(ax.ad.cars) && <button type="button" onClick={() => actions.resetDecor('cars')}>↺ Original cars</button>}
+    </div>}
+  </div>;
+}
 function ShapePanel({ shape, actions, shapePts, ax, setAd }) {
-  const g = ax.geometry, sel = shape.sel, drawing = shape.mode === 'plot' || shape.mode === 'road';
+  const g = ax.geometry, sel = shape.mode === 'decor' ? null : shape.sel, drawing = shape.mode === 'plot' || shape.mode === 'road';
   const pts = sel ? shapePts(g, sel) : null;
   const isNewPlot = sel?.kind === 'plot' && Boolean(ax.ad.newPlots?.[sel.id]);
   const isNewRoad = sel?.kind === 'road' && sel.key.startsWith('nr:');
@@ -668,7 +707,9 @@ function ShapePanel({ shape, actions, shapePts, ax, setAd }) {
       <button type="button" className={shape.mode === 'edit' ? 'on' : ''} onClick={() => actions.start('edit')}>✋ Edit</button>
       <button type="button" className={shape.mode === 'plot' ? 'on' : ''} onClick={() => actions.start('plot')}>＋ New plot</button>
       <button type="button" className={shape.mode === 'road' ? 'on' : ''} onClick={() => actions.start('road')}>＋ New road</button>
+      <button type="button" className={shape.mode === 'decor' ? 'on' : ''} onClick={() => actions.start('decor')}>🌳 Trees &amp; cars</button>
     </div>
+    {shape.mode === 'decor' && <DecorPanel shape={shape} actions={actions} ax={ax} />}
     {shape.mode === 'edit' && !sel && <p className="hint">Click a plot or a road on the map.</p>}
     {shape.mode === 'edit' && sel && <>
       <div className="shape-sel"><b>{sel.kind === 'plot' ? 'Plot ' + ax.lbl(sel.id) : isNewRoad ? 'New road' : 'Road'}</b>{changed && <span className="shape-tag">changed</span>}{(isNewPlot || isNewRoad) && <span className="shape-tag new">new</span>}</div>
@@ -707,7 +748,7 @@ function ShapePanel({ shape, actions, shapePts, ax, setAd }) {
       </div>
     </>}
     {shape.mode === 'edit' && <RepairBtn actions={actions} />}
-    <label className="shape-snap"><input type="checkbox" checked={shape.snap !== false} onChange={e => actions.setSnap(e.target.checked)} /> Snap to nearby corners</label>
+    {shape.mode !== 'decor' && <label className="shape-snap"><input type="checkbox" checked={shape.snap !== false} onChange={e => actions.setSnap(e.target.checked)} /> Snap to nearby corners</label>}
   </div>;
 }
 

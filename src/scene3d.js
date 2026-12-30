@@ -89,20 +89,26 @@ export function createScene3D(host, { geometry, lbl, onPick }) {
   const lab = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: labDay, transparent: true, depthWrite: false }));
   lab.rotation.x = -Math.PI / 2; lab.position.y = PH + 0.12; lab.renderOrder = 2; scene.add(lab);
 
-  // Trees (instanced).
-  const trees = (geometry.G?.trees || []).map(([x, y, r]) => [X(x), Z(y), Math.max(0.7, Math.min(1.8, (r / S) / 4))]);
+  // Trees (instanced), by kind: normal, coconut, palm, pine.
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), col = new THREE.Color();
-  if (trees.length) {
-    const trunkG = new THREE.CylinderGeometry(0.5, 0.7, 5, 6); trunkG.translate(0, 2.5, 0);
-    const crownG = new THREE.IcosahedronGeometry(4, 1); crownG.translate(0, 7.5, 0);
-    const trunks = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 1 }), trees.length);
-    const crowns = new THREE.InstancedMesh(crownG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), trees.length);
+  const allTrees = (geometry.G?.trees || []).map(([x, y, r, t]) => [X(x), Z(y), Math.max(0.7, Math.min(1.8, (r / S) / 4)), t || 'n']);
+  const kinds = {
+    n: { trunk: () => { const g = new THREE.CylinderGeometry(0.5, 0.7, 5, 6); g.translate(0, 2.5, 0); return g; }, crown: () => { const g = new THREE.IcosahedronGeometry(4, 1); g.translate(0, 7.5, 0); return g; }, hue: [0.27, 0.06], sat: 0.45, lit: 0.24 },
+    c: { trunk: () => { const g = new THREE.CylinderGeometry(0.32, 0.5, 13, 6); g.translate(0, 6.5, 0); return g; }, crown: () => { const g = new THREE.ConeGeometry(4.6, 2.2, 9, 1, true); g.rotateX(Math.PI); g.translate(0, 13.2, 0); return g; }, hue: [0.25, 0.05], sat: 0.5, lit: 0.3 },
+    p: { trunk: () => { const g = new THREE.CylinderGeometry(0.5, 0.7, 7, 7); g.translate(0, 3.5, 0); return g; }, crown: () => { const g = new THREE.SphereGeometry(4, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.55, 1); g.translate(0, 7, 0); return g; }, hue: [0.24, 0.05], sat: 0.55, lit: 0.32 },
+    pi: { trunk: () => { const g = new THREE.CylinderGeometry(0.4, 0.6, 3, 6); g.translate(0, 1.5, 0); return g; }, crown: () => { const g = new THREE.ConeGeometry(3.4, 10, 8); g.translate(0, 7.5, 0); return g; }, hue: [0.36, 0.04], sat: 0.45, lit: 0.2 },
+  };
+  Object.entries(kinds).forEach(([kind, K]) => {
+    const trees = allTrees.filter(t => (kinds[t[3]] ? t[3] : 'n') === kind);
+    if (!trees.length) return;
+    const trunks = new THREE.InstancedMesh(K.trunk(), new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 1 }), trees.length);
+    const crowns = new THREE.InstancedMesh(K.crown(), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true, side: kind === 'c' ? THREE.DoubleSide : THREE.FrontSide }), trees.length);
     trees.forEach((t, i) => {
       ps.set(t[0], 0, t[1]); sc.setScalar(t[2] * 1.6); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6); M.compose(ps, q, sc);
-      trunks.setMatrixAt(i, M); crowns.setMatrixAt(i, M); col.setHSL(0.27 + rnd() * 0.06, 0.45 + rnd() * 0.15, 0.24 + rnd() * 0.1); crowns.setColorAt(i, col);
+      trunks.setMatrixAt(i, M); crowns.setMatrixAt(i, M); col.setHSL(K.hue[0] + rnd() * K.hue[1], K.sat + rnd() * 0.15, K.lit + rnd() * 0.1); crowns.setColorAt(i, col);
     });
     [trunks, crowns].forEach(m => { m.castShadow = true; scene.add(m); });
-  }
+  });
 
   // Street lights along the car lanes.
   const lanes = (geometry.cars || []).map(([a, c]) => [[X(a[0]), Z(a[1])], [X(c[0]), Z(c[1])]]);

@@ -1250,3 +1250,22 @@ svg.plain-dims text.dm, svg.plain-dims text.saraswathi-dimension { stroke: none 
 .shape-on #ov path.p.sel{stroke-width:1.5px!important;stroke:transparent!important}
 .shape-card label.shape-snap{display:flex!important;flex-direction:row!important;align-items:center;gap:8px}
 .shape-card label.shape-snap input{width:16px;height:16px;margin:0}
+
+/* Trees & cars studio */
+.pi1{fill:#1f5a3a}.pi2{fill:#2f7a4c}
+:root[data-theme="dark"] .pi1{fill:#17462d}:root[data-theme="dark"] .pi2{fill:#256a40}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pi1{fill:#17462d}:root:not([data-theme="light"]) .pi2{fill:#256a40}}
+.dc-ui .dc-tree{fill:transparent;stroke:transparent;cursor:grab}
+.dc-ui .dc-tree:hover{stroke:rgba(37,99,235,.55);stroke-dasharray:4 3}
+.dc-ui .dc-tree.on{stroke:#2563eb;fill:rgba(37,99,235,.10)}
+.dc-ui .dc-carhit{stroke:transparent;stroke-linecap:round;cursor:pointer}
+.dc-ui .dc-car:hover .dc-carhit{stroke:rgba(37,99,235,.12)}
+.dc-ui .dc-carline{stroke:rgba(37,99,235,.0);stroke-dasharray:6 5}
+.dc-ui .dc-car:hover .dc-carline,.dc-ui .dc-car.on .dc-carline{stroke:#2563eb}
+.dc-ui .dc-car.on .dc-carhit{stroke:rgba(37,99,235,.16)}
+.dc-ui .dc-draft{stroke:#ea580c;stroke-dasharray:6 4}
+.decor-card{display:grid;gap:8px;margin-top:6px}
+.decor-types{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.decor-types button{padding:5px 9px;border-radius:999px;border:1px solid var(--bd,#d4d4d8);background:transparent;font:inherit;font-size:12.5px;cursor:pointer}
+.decor-types button.on{background:#2563eb;border-color:#2563eb;color:#fff}
+.shape-modes{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}

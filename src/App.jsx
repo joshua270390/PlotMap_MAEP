@@ -8,9 +8,10 @@ const View3D = lazy(() => import('./View3D.jsx'));
 import { EnquiryModal, UnitModal, PlotStatusModal } from './Modals.jsx';
 import { toStatus } from './plots.js';
 import { GEOMETRIES } from './geometries.js';
-import { relabelPlot, labelsOfPlot, mapLabels, roadLabelPos, setStraightLength, repairLabels } from './shapeEdits.js';
-import { applyShapes, ptsStr, parsePts, nextPlotId, areaScale, polyArea, quadInfo, setQuadWidth, pathToPts } from './shapeEdits.js';
-import { setDm as setDmAd } from './adminData.js';
+import { relabelPlot, labelsOfPlot, mapLabels, roadLabelPos, setStraightLength, repairLabels, orphanDims } from './shapeEdits.js';
+import { applyShapes, inPolyPts, ptsStr, parsePts, nextPlotId, areaScale, polyArea, quadInfo, setQuadWidth, pathToPts } from './shapeEdits.js';
+import { setDm as setDmAd, deleteTexts } from './adminData.js';
+import { applyDecor, plantTree, moveTree, setTreeType, sizeTree, deleteTree, addCar, moveCar, deleteCar, resetDecor } from './decorEdits.js';
 import { addDm, loadAd, makeApi, saveAd, fetchServerAd, pushServerAd, reclaimAdmin, loadBase, saveBase, backupLocal, AD0 } from './adminData.js';
 import { diffAd, applyDiff, isEmptyDiff, hasEdits, sameDoc, sameStamp } from './mapSync.js';
 
@@ -57,7 +58,7 @@ function PlotMapApp({ geometry, backToProject = null }) {
   const [show3D, setShow3D] = useState(false);
   const mapRef = useRef(null);
   // The map as drawn: original layout + boundaries / roads changed in the studio.
-  const geoView = useMemo(() => applyShapes(geometry, ad), [geometry, ad.plotPts, ad.newPlots, ad.roadPts, ad.newRoads]); // eslint-disable-line react-hooks/exhaustive-deps
+  const geoView = useMemo(() => applyDecor(applyShapes(geometry, ad), ad), [geometry, ad.plotPts, ad.newPlots, ad.roadPts, ad.newRoads, ad.trees, ad.cars]); // eslint-disable-line react-hooks/exhaustive-deps
   const viewP = useRef(geometry.P); viewP.current = geoView.P;
   const ax = useMemo(() => makeApi(ad, geoView), [ad, geoView]);
   // A plot can disappear (a drawn plot undone / deleted): never point the editors at it.
@@ -359,11 +360,61 @@ function PlotMapApp({ geometry, backToProject = null }) {
     }),
     remove: sel0 => {
       setAdH(a => {
-        if (sel0.kind === 'plot') { const o = { ...(a.newPlots || {}) }; delete o[sel0.id]; const q = { ...(a.plotPts || {}) }; delete q[sel0.id]; return { ...a, newPlots: o, plotPts: q }; }
+        if (sel0.kind === 'plot') {
+          // the new plot goes, and so do the dimensions / texts given inside it
+          const pts = parsePts(a.plotPts?.[sel0.id] || a.newPlots?.[sel0.id]?.pts);
+          const axNow = makeApi(a, applyShapes(geometry, a)), plots = axNow.geometry.P.map(p => [p[0], parsePts(p[3])]);
+          const keys = pts.length > 2 ? labelsOfPlot(mapLabels(axNow), sel0.id, pts, plots, origPlots, a.lblOwner).map(l => l.key) : [];
+          Object.entries(a.lblOwner || {}).forEach(([k, o]) => { if (String(o) === String(sel0.id) && !keys.includes(k)) keys.push(k); });
+          Object.entries(a.extraTexts || {}).forEach(([k, v]) => { if (v && pts.length > 2 && inPolyPts(v.x, v.y, pts) && !keys.includes(k)) keys.push(k); });
+          // added dimensions sitting inside it (unless they were given to another plot)
+          if (pts.length > 2) axNow.dmList().filter(d => String(d.k)[0] === 'a').forEach(d => {
+            const k = 'dm:' + d.k, st = a.textStyles?.[k] || {}, own = a.lblOwner?.[k];
+            if ((own == null || String(own) === String(sel0.id)) && inPolyPts(+d.x + (+st.dx || 0), +d.y + (+st.dy || 0), pts) && !keys.includes(k)) keys.push(k);
+          });
+          let b = deleteTexts(a, keys.filter(k => /^(dm:a|xt)/.test(k)));
+          const o = { ...(b.newPlots || {}) }; delete o[sel0.id]; const q = { ...(b.plotPts || {}) }; delete q[sel0.id];
+          const ar = { ...(b.area || {}) }; delete ar[sel0.id];
+          const own = { ...(b.lblOwner || {}) }; Object.keys(own).forEach(k => { if (String(own[k]) === String(sel0.id)) delete own[k]; });
+          return { ...b, newPlots: o, plotPts: q, area: ar, lblOwner: own };
+        }
         if (sel0.key.startsWith('nr:')) { const o = { ...(a.newRoads || {}) }; delete o[sel0.key.slice(3)]; const xt = { ...(a.extraTexts || {}) }; delete xt['xtr' + sel0.key.slice(3)]; return { ...a, newRoads: o, extraTexts: xt }; }
         return { ...a, roadPts: { ...(a.roadPts || {}), [sel0.key]: '' } };
       });
       setSel(null); setShape(s => s && ({ ...s, sel: null }));
+    },
+    // Dimensions left on the map with no plot under them (e.g. from a deleted plot).
+    removeOrphanDims: () => {
+      const keys = orphanDims(makeApi(adRef.current, applyShapes(geometry, adRef.current)));
+      if (keys.length) setAdH(a => deleteTexts(a, keys));
+      return keys.length;
+    },
+    // Trees & cars
+    setTool: tool => setShape(s => s && ({ ...s, tool, draft: [] })),
+    setTreeType: type => {
+      const s = shapeRef.current; if (!s) return;
+      setShape(x => ({ ...x, treeType: type }));
+      if (s.sel?.kind === 'tree' && (s.tool || 'pick') === 'pick') setAdH(a => setTreeType(a, geometry, s.sel.i, type));
+    },
+    plantTree: (x, y) => {
+      const s = shapeRef.current, i = (Array.isArray(adRef.current.trees) ? adRef.current.trees : geometry.G?.trees || []).length;
+      setAdH(a => plantTree(a, geometry, x, y, s?.treeType || 'n'));
+      setShape(x2 => x2 && ({ ...x2, sel: { kind: 'tree', i } }));
+    },
+    moveTree: (i, x, y) => setAdH(a => moveTree(a, geometry, i, x, y)),
+    sizeTree: (i, f) => setAdH(a => sizeTree(a, geometry, i, f)),
+    deleteTree: i => { setAdH(a => deleteTree(a, geometry, i)); setShape(s => s && ({ ...s, sel: null })); },
+    moveCar: (i, line) => setAdH(a => moveCar(a, geometry, i, line)),
+    deleteCar: i => { setAdH(a => deleteCar(a, geometry, i)); setShape(s => s && ({ ...s, sel: null })); },
+    resetDecor: what => { setAdH(a => resetDecor(a, what)); setShape(s => s && ({ ...s, sel: null })); },
+    selectDecor: sel0 => { setCv(null); setShape(s => s && ({ ...s, sel: sel0 })); },
+    carPoint: (x, y) => {
+      const s = shapeRef.current; if (!s) return;
+      const p = [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+      if (!(s.draft || []).length) { setShape(x2 => ({ ...x2, draft: [p], sel: null })); return; }
+      const i = (Array.isArray(adRef.current.cars) ? adRef.current.cars : geometry.cars || []).length;
+      setAdH(a => addCar(a, geometry, s.draft[0], p));
+      setShape(x2 => ({ ...x2, draft: [], sel: { kind: 'car', i } }));
     },
     setLength: (sel0, len) => {
       if (!(len > 0)) return;
@@ -413,11 +464,17 @@ function PlotMapApp({ geometry, backToProject = null }) {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
       if (admin && !typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (admin && !typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+      if (admin && shape && !typing && shape.mode === 'decor') {
+        const d0 = shape.sel;
+        if (e.key === 'Escape') { e.preventDefault(); if ((shape.draft || []).length) setShape(s => ({ ...s, draft: [] })); else if (d0) setShape(s => ({ ...s, sel: null })); else setShape(null); return; }
+        if (d0 && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); if (d0.kind === 'tree') shapeActions.deleteTree(d0.i); else shapeActions.deleteCar(d0.i); return; }
+        return;
+      }
       if (admin && shape && !typing) {
         if ((shape.mode === 'plot' || shape.mode === 'road') && e.key === 'Enter') { e.preventDefault(); shapeActions.finish(); return; }
         if (e.key === 'Escape') { e.preventDefault(); if (shape.mode !== 'edit') shapeActions.cancelDraw(); else if (shape.sel) { setSel(null); setShape(s => ({ ...s, sel: null })); } else setShape(null); return; }
         if ((shape.mode === 'plot' || shape.mode === 'road') && e.key === 'Backspace') { e.preventDefault(); shapeActions.undoPoint(); return; }
-        if (shape.mode === 'edit' && shape.sel && (e.key === 'Delete')) {
+        if (shape.mode === 'edit' && shape.sel && (e.key === 'Delete') && !cv) {
           const s0 = shape.sel, isNew = s0.kind === 'plot' ? Boolean(ad.newPlots?.[s0.id]) : true;
           if (isNew) { e.preventDefault(); shapeActions.remove(s0); }
           return;
@@ -440,6 +497,14 @@ function PlotMapApp({ geometry, backToProject = null }) {
 
   const onTap = ({ id, dm, tk, sk, x, y, multi, keep }) => {
     if (admin && shape) {
+      if (shape.mode === 'decor') {
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+        setSel(null); setSelD(null); setCv(null);
+        if (shape.tool === 'tree') shapeActions.plantTree(x, y);
+        else if (shape.tool === 'car') shapeActions.carPoint(x, y);
+        else setShape(s => ({ ...s, sel: null }));
+        return;
+      }
       if (shape.mode === 'plot' || shape.mode === 'road') { if (Number.isFinite(x) && Number.isFinite(y)) setShape(s => ({ ...s, draft: [...(s.draft || []), [Math.round(x * 10) / 10, Math.round(y * 10) / 10]] })); return; }
       const pid = id != null ? id : tk && /^n\d+$/.test(tk) ? +tk.slice(1) : null;
       const road = sk && /^(rd\d+|nr:)/.test(sk) ? (sk.startsWith('nr:') ? 'nr:' + sk.split(':')[1] : sk) : null;

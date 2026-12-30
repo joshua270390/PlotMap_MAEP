@@ -158,6 +158,15 @@ def shape_tools_check(pg, name):
     pg.keyboard.press('Control+z'); pg.wait_for_timeout(300)
     pg.keyboard.press('Control+z'); pg.wait_for_timeout(300)
     check(pg.locator('#ov path[data-id]').count() == n0, f'{name}: undo removes the drawn plot')
+    pg.keyboard.press('Control+y'); pg.wait_for_timeout(300); pg.keyboard.press('Control+y'); pg.wait_for_timeout(300)
+    pg.get_by_role('button', name='Close boundary & road tools').click(); pg.wait_for_timeout(200)
+    nd = pg.locator('#ov text[data-dm^="a"]').count()
+    pg.get_by_role('button', name='Add dimension label').click(); pg.wait_for_timeout(200); pg.mouse.click(640, 330); pg.wait_for_timeout(300)
+    pg.keyboard.press('Escape'); pg.get_by_role('button', name='Edit boundaries & roads').click(); pg.wait_for_timeout(300)
+    pg.mouse.click(608, 306); pg.wait_for_timeout(300)
+    dp = pg.get_by_role('button', name='Delete plot')
+    if dp.count(): dp.click(); pg.wait_for_timeout(300)
+    check(dp.count() == 0 and pg.locator('#ov path[data-id]').count() == n0 and pg.locator('#ov text[data-dm^="a"]').count() == nd, f'{name}: deleting a new plot also deletes the dimension given in it')
     # new road: draw, then pick it again, change length and give it a name
     pg.get_by_role('button', name='＋ New road').click(); pg.wait_for_timeout(200)
     for (x, y) in [(560, 420), (760, 420)]: pg.mouse.click(x, y); pg.wait_for_timeout(100)
@@ -193,6 +202,35 @@ def shape_tools_check(pg, name):
     check(pg.locator('#ov text', has_text='20 FEET ROAD').count() == 0, f'{name}: deleting the road removes its name')
     pg.get_by_role('button', name='Close boundary & road tools').click(); pg.wait_for_timeout(200)
 
+def decor_check(pg, name):
+    """Trees & cars: drag a tree, change its type, plant one, add and delete a car."""
+    T = lambda: pg.locator('#ov g.trees use').count()
+    C = lambda: pg.locator('#ov .map-cars > g').count()
+    pg.get_by_role('button', name=re.compile('Trees & cars \\(move')).click(); pg.wait_for_timeout(300)
+    n0, c0 = T(), C()
+    h = pg.evaluate("""() => { const all = [...document.querySelectorAll('.dc-tree')]; for (const c of all) { const r = c.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; if (x > 400 && x < 1250 && y > 150 && y < 760 && document.elementFromPoint(x, y) === c) return [x, y, all.indexOf(c)]; } return null; }""")
+    if h:
+        x0 = pg.locator('.dc-tree').nth(h[2]).get_attribute('cx')
+        pg.mouse.move(h[0], h[1]); pg.mouse.down()
+        for k in range(1, 7): pg.mouse.move(h[0] + 5 * k, h[1] + 3 * k)
+        pg.mouse.up(); pg.wait_for_timeout(300)
+        check(pg.locator('.dc-tree').nth(h[2]).get_attribute('cx') != x0, f'{name}: a tree can be dragged to a new place')
+        pg.get_by_role('button', name=re.compile('Coconut')).click(); pg.wait_for_timeout(200)
+        check(pg.locator('#ov g.trees use[href="#tr-c"]').count() == 1, f'{name}: picked tree changes to a coconut tree')
+        pg.get_by_role('button', name='Delete tree').click(); pg.wait_for_timeout(200)
+        check(T() == n0 - 1, f'{name}: tree can be deleted')
+    else:
+        check(False, f'{name}: no tree to drag')
+    pg.get_by_role('button', name=re.compile('Plant tree')).click(); pg.get_by_role('button', name=re.compile('Pine')).click()
+    pg.mouse.click(700, 400); pg.wait_for_timeout(300)
+    check(pg.locator('#ov g.trees use[href="#tr-pi"]').count() == 1, f'{name}: a pine tree can be planted')
+    pg.get_by_role('button', name=re.compile('Add car')).click()
+    pg.mouse.click(520, 300); pg.wait_for_timeout(100); pg.mouse.click(880, 300); pg.wait_for_timeout(300)
+    check(C() == c0 + 1, f'{name}: a car can be added')
+    pg.keyboard.press('Delete'); pg.wait_for_timeout(300)
+    check(C() == c0, f'{name}: Delete removes the car')
+    pg.get_by_role('button', name='Close boundary & road tools').click(); pg.wait_for_timeout(200)
+
 with sync_playwright() as p:
     browser = p.chromium.launch()
     # 1 + 2: renumbered map
@@ -226,6 +264,7 @@ with sync_playwright() as p:
         dimension_check(pg, m)
         shape_tools_check(pg, m)
         if m in ('velavan_nagar', 'grace_city'):
+            decor_check(pg, m)
             text_tools_check(pg, m, '#ov text.road-name' if m == 'velavan_nagar' else '#ov text.road-label')
         check(not errors, f'{m}: no page errors {errors[:1]}')
         pg.close()

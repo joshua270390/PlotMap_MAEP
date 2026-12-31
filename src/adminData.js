@@ -126,11 +126,13 @@ export function textSource(ax, key) {
 }
 export const copyableText = key => /^(dm:|lb\d|rl\d|dl\d|xt)/.test(key);
 // Paste copies a little down-right of the original. Returns [ad, new keys].
-export function pasteTexts(ad, clip, step = 1) {
+// place(x, y, off) -> [x, y]: where a copy of a text at x, y goes (keeps it inside its own plot).
+export function pasteTexts(ad, clip, step = 1, place) {
   const n = clone(ad); n.extraTexts = { ...(n.extraTexts || {}) }; n.textStyles = { ...(n.textStyles || {}) }; n.dmAdd = [...(n.dmAdd || [])];
   const keys = [], off = 26 * step, stamp = Date.now().toString(36);
   clip.forEach((c, i) => {
-    const x = Math.round((c.x + off) * 10) / 10, y = Math.round((c.y + off) * 10) / 10;
+    const [px, py] = place ? place(c.x, c.y, off) : [c.x + off, c.y + off];
+    const x = Math.round(px * 10) / 10, y = Math.round(py * 10) / 10;
     let key;
     if (c.kind === 'dm') { n.dmAdd.push([c.t, x, y, c.r]); key = 'dm:a' + (n.dmAdd.length - 1); }
     else { key = 'xt' + stamp + i; n.extraTexts[key] = { t: c.t, x, y, r: c.r, cls: c.cls }; }

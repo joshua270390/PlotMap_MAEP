@@ -229,6 +229,24 @@ def decor_check(pg, name):
     check(C() == c0 + 1, f'{name}: a car can be added')
     pg.keyboard.press('Delete'); pg.wait_for_timeout(300)
     check(C() == c0, f'{name}: Delete removes the car')
+    if c0:
+        pg.locator('.decor-cars .x').first.click(); pg.wait_for_timeout(300)
+        check(C() == c0 - 1, f'{name}: an existing car can be removed from the car list')
+        pg.get_by_role('button', name='Remove all cars').click(); pg.wait_for_timeout(300)
+        check(C() == 0, f'{name}: Remove all cars')
+    pg.get_by_role('button', name=re.compile('Road lines')).click(); pg.wait_for_timeout(300)
+    hd = pg.evaluate("""() => { const all = [...document.querySelectorAll('.dc-dashhit')]; for (const c of all) { const L = c.getTotalLength(); for (const f of [.3, .5, .7]) { const pt = c.getPointAtLength(L * f), m = c.getScreenCTM(), x = pt.x * m.a + pt.y * m.c + m.e, y = pt.x * m.b + pt.y * m.d + m.f; if (x > 400 && x < 1250 && y > 150 && y < 760 && document.elementFromPoint(x, y) === c) return [x, y, all.indexOf(c)]; } } return null; }""")
+    if hd:
+        d0 = pg.locator('#ov path.dash').nth(hd[2]).get_attribute('d')
+        pg.mouse.click(hd[0], hd[1]); pg.wait_for_timeout(300)
+        e = pg.locator('.dc-dash.on circle.sh-corner').first.bounding_box()
+        x, y = e['x'] + e['width'] / 2, e['y'] + e['height'] / 2
+        pg.mouse.move(x, y); pg.mouse.down()
+        for k in range(1, 7): pg.mouse.move(x - 6 * k, y + 4 * k)
+        pg.mouse.up(); pg.wait_for_timeout(300)
+        check(pg.locator('#ov path.dash').nth(hd[2]).get_attribute('d') != d0, f'{name}: a road centre line can be extended by dragging its end')
+    else:
+        check(False, f'{name}: no road centre line to pick')
     pg.get_by_role('button', name='Close boundary & road tools').click(); pg.wait_for_timeout(200)
 
 with sync_playwright() as p:

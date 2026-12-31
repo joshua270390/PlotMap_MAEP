@@ -653,19 +653,27 @@ function RepairBtn({ actions }) {
 function DecorPanel({ shape, actions, ax }) {
   const g = ax.geometry, trees = g.G?.trees || [], cars = g.cars || [], tool = shape.tool || 'pick', sel = shape.sel;
   const tree = sel?.kind === 'tree' && tool === 'pick' ? trees[sel.i] : null, car = sel?.kind === 'car' && tool === 'pick' ? cars[sel.i] : null;
+  const dash = sel?.kind === 'dash' && tool === 'dash' ? (g.G?.dash || [])[sel.i] : null;
   const type = tree ? (tree[3] || 'n') : (shape.treeType || 'n');
   return <div className="decor-card">
     <div className="shape-modes decor-tools">
       <button type="button" className={tool === 'pick' ? 'on' : ''} onClick={() => actions.setTool('pick')}>✋ Move / pick</button>
       <button type="button" className={tool === 'tree' ? 'on' : ''} onClick={() => actions.setTool('tree')}>🌱 Plant tree</button>
       <button type="button" className={tool === 'car' ? 'on' : ''} onClick={() => actions.setTool('car')}>🚗 Add car</button>
+      <button type="button" className={tool === 'dash' ? 'on' : ''} onClick={() => actions.setTool('dash')}>〰 Road lines</button>
     </div>
     <p className="hint shape-how">{tool === 'tree' ? <>Click on the map where the new tree should grow.</>
       : tool === 'car' ? <>Click the <b>start</b> of the road, then the <b>end</b>. The car drives up and down along it.{(shape.draft || []).length ? ' Now click the end.' : ''}</>
+      : tool === 'dash' ? ((shape.draft || []).length ? <>Now click where the new centre line ends.</> : <><b>Click a road's centre line</b> to pick it, then drag its end dots to extend it. Double-click the picked line to add a bend. Click two points on empty ground to draw a new line.</>)
       : <><b>Drag a tree</b> to move it anywhere. <b>Click a tree or a car</b> to pick it.</>}</p>
-    <div className="shape-w">{tree ? 'Change this tree to' : 'Tree type'}
+    {tool === 'dash' ? null : <div className="shape-w">{tree ? 'Change this tree to' : 'Tree type'}
       <div className="decor-types">{TREE_TYPES.map(([k, l, ic]) => <button key={k} type="button" className={type === k ? 'on' : ''} aria-pressed={type === k} onClick={() => actions.setTreeType(k)}>{ic} {l}</button>)}</div>
-    </div>
+    </div>}
+    {dash && <>
+      <div className="shape-sel"><b>Centre line picked</b></div>
+      <p className="hint">Drag an end dot along the road to extend it. Double-click the line to add a bend.</p>
+      <div className="arow"><button type="button" className="danger" onClick={() => actions.deleteDash(sel.i)}>Delete line</button></div>
+    </>}
     {tree && <>
       <div className="shape-sel"><b>Tree picked</b></div>
       <div className="arow">
@@ -679,10 +687,19 @@ function DecorPanel({ shape, actions, ax }) {
       <p className="hint">Drag its end dots to change where it drives.</p>
       <div className="arow"><button type="button" className="danger" onClick={() => actions.deleteCar(sel.i)}>Delete car</button></div>
     </>}
+    {tool !== 'dash' && cars.length > 0 && <details className="decor-carlist" open>
+      <summary>Cars on the map ({cars.length})</summary>
+      <div className="decor-cars">{cars.map((c, i) => <div key={i} className={'dc-row' + (sel?.kind === 'car' && sel.i === i ? ' on' : '')}>
+        <button type="button" className="nm" onClick={() => { actions.setTool('pick'); actions.selectDecor({ kind: 'car', i }); }}>🚗 Car {i + 1}</button>
+        <button type="button" className="x" title={'Remove car ' + (i + 1)} aria-label={'Remove car ' + (i + 1)} onClick={() => actions.deleteCar(i)}>🗑</button>
+      </div>)}</div>
+      <div className="arow"><button type="button" className="danger" onClick={() => actions.deleteAllCars()}>Remove all cars</button></div>
+    </details>}
     <p className="hint">{trees.length} tree{trees.length === 1 ? '' : 's'} · {cars.length} car{cars.length === 1 ? '' : 's'} · Delete key removes the picked one · Ctrl+Z undoes.</p>
-    {(Array.isArray(ax.ad.trees) || Array.isArray(ax.ad.cars)) && <div className="arow">
+    {(Array.isArray(ax.ad.trees) || Array.isArray(ax.ad.cars) || Array.isArray(ax.ad.dash)) && <div className="arow">
       {Array.isArray(ax.ad.trees) && <button type="button" onClick={() => actions.resetDecor('trees')}>↺ Original trees</button>}
       {Array.isArray(ax.ad.cars) && <button type="button" onClick={() => actions.resetDecor('cars')}>↺ Original cars</button>}
+      {Array.isArray(ax.ad.dash) && <button type="button" onClick={() => actions.resetDecor('dash')}>↺ Original road lines</button>}
     </div>}
   </div>;
 }

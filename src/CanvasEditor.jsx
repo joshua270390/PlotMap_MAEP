@@ -1,5 +1,6 @@
 // Canva-style selection box + floating toolbar for the admin map editor.
 // Works for every project because it only relies on data-tk (text), data-sk (road/ground) and data-id (plot).
+import { parsePts, inPolyPts } from './shapeEdits.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FONTS, constrainMove, plotOfText, patchText, resetText, setPlotFill, setShapeFill, snapAngle, tWrap, toHex } from './canvasStyle.js';
 import { copyableText, deleteTexts, pasteTexts, setTextWords, textSource } from './adminData.js';
@@ -133,7 +134,15 @@ export default function CanvasEditor({ cv, ax, setAd, vpRef, ovRef, onClose, onS
     if (!CLIP.length) return false;
     pasteStep += 1;
     let keys = [];
-    setAd(ad => { const [n, k] = pasteTexts(ad, CLIP, pasteStep); keys = k; return n; });
+    // a copy stays inside the plot its original is in (a plain +x +y step can push it over the edge)
+    const plots = (ax.geometry?.P || []).map(p => parsePts(p[3])).filter(q => q.length > 2);
+    const place = (x, y, off) => {
+      const home = plots.find(q => inPolyPts(x, y, q));
+      const tries = [[off, off], [-off, -off], [off, -off], [-off, off], [0, off], [0, -off], [off, 0], [-off, 0], [off / 2, off / 2], [-off / 2, -off / 2], [0, off / 2], [0, -off / 2], [off / 2, 0], [-off / 2, 0]];
+      if (home) for (const [dx, dy] of tries) if (inPolyPts(x + dx, y + dy, home)) return [x + dx, y + dy];
+      return [x + off, y + off];
+    };
+    setAd(ad => { const [n, k] = pasteTexts(ad, CLIP, pasteStep, place); keys = k; return n; });
     setTimeout(() => { if (keys.length && onSelect) { const its = keys.map(k => ({ kind: 'text', key: k })); onSelect({ ...its[its.length - 1], items: its.length > 1 ? its : undefined }); } setNote('Pasted — drag it to its place'); }, 0);
     return true;
   }

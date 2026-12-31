@@ -7,13 +7,30 @@ export const TREE_SYMBOL = { n: '#tr1', c: '#tr-c', p: '#tr-p', pi: '#tr-pi' };
 const r1 = v => Math.round(v * 10) / 10;
 
 export function applyDecor(g, ad) {
-  const t = Array.isArray(ad?.trees), c = Array.isArray(ad?.cars);
-  if (!t && !c) return g;
-  const out = { ...g };
-  if (t) { out.G = { ...(g.G || {}), trees: ad.trees }; if (g.compact) out.showTrees = true; }
+  const t = Array.isArray(ad?.trees), c = Array.isArray(ad?.cars), d = Array.isArray(ad?.dash);
+  if (!t && !c && !d) return g;
+  const out = { ...g, G: { ...(g.G || {}) } };
+  if (t) { out.G.trees = ad.trees; if (g.compact) out.showTrees = true; }
+  if (d) out.G.dash = ad.dash;
   if (c) out.cars = ad.cars;
   return out;
 }
+
+// Road centre lines (the white dashes): ad.dash = ['Mx,yLx,y...', ...] replaces the map's own once changed.
+// `geometry` here is the map with the boundary/road edits applied (they can move a road's dash).
+export const dashNow = (a, geometry) => (Array.isArray(a?.dash) ? a.dash : geometry?.G?.dash || []);
+export const dashPts = d => { const n = (String(d).match(/-?\d*\.?\d+(?:e-?\d+)?/gi) || []).map(Number), o = []; for (let i = 0; i + 1 < n.length; i += 2) o.push([n[i], n[i + 1]]); return o; };
+export const ptsToDash = pts => 'M' + pts.map(p => r1(p[0]) + ',' + r1(p[1])).join('L');
+export function setDash(a, geometry, i, pts) {
+  const d = dashNow(a, geometry);
+  if (!d[i] || pts.length < 2) return a;
+  return { ...a, dash: d.map((x, j) => (j === i ? ptsToDash(pts) : x)) };
+}
+export function addDash(a, geometry, p, q) {
+  if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 5) return a;
+  return { ...a, dash: [...dashNow(a, geometry), ptsToDash([p, q])] };
+}
+export const deleteDash = (a, geometry, i) => ({ ...a, dash: dashNow(a, geometry).filter((_, j) => j !== i) });
 
 // The trees / car lanes as they are now (hand-placed ones, else the map's own).
 export const treesNow = (a, geometry) => (Array.isArray(a?.trees) ? a.trees : geometry?.G?.trees || []);
@@ -52,6 +69,7 @@ export function moveCar(a, geometry, i, line) {
   return { ...a, cars: c.map((l, j) => (j === i ? line.map(p => [r1(p[0]), r1(p[1])]) : l)) };
 }
 export const deleteCar = (a, geometry, i) => ({ ...a, cars: carsNow(a, geometry).filter((_, j) => j !== i) });
+export const deleteAllCars = a => ({ ...a, cars: [] });
 
 export function resetDecor(a, what) {
   const n = { ...a };

@@ -11,7 +11,7 @@ import { GEOMETRIES } from './geometries.js';
 import { relabelPlot, labelsOfPlot, mapLabels, roadLabelPos, setStraightLength, repairLabels, orphanDims } from './shapeEdits.js';
 import { applyShapes, inPolyPts, ptsStr, parsePts, nextPlotId, areaScale, polyArea, quadInfo, setQuadWidth, pathToPts } from './shapeEdits.js';
 import { setDm as setDmAd, deleteTexts } from './adminData.js';
-import { applyDecor, plantTree, moveTree, setTreeType, sizeTree, deleteTree, addCar, moveCar, deleteCar, resetDecor } from './decorEdits.js';
+import { applyDecor, plantTree, moveTree, setTreeType, sizeTree, deleteTree, addCar, moveCar, deleteCar, deleteAllCars, resetDecor, setDash, addDash, deleteDash } from './decorEdits.js';
 import { addDm, loadAd, makeApi, saveAd, fetchServerAd, pushServerAd, reclaimAdmin, loadBase, saveBase, backupLocal, AD0 } from './adminData.js';
 import { diffAd, applyDiff, isEmptyDiff, hasEdits, sameDoc, sameStamp } from './mapSync.js';
 
@@ -58,7 +58,7 @@ function PlotMapApp({ geometry, backToProject = null }) {
   const [show3D, setShow3D] = useState(false);
   const mapRef = useRef(null);
   // The map as drawn: original layout + boundaries / roads changed in the studio.
-  const geoView = useMemo(() => applyDecor(applyShapes(geometry, ad), ad), [geometry, ad.plotPts, ad.newPlots, ad.roadPts, ad.newRoads, ad.trees, ad.cars]); // eslint-disable-line react-hooks/exhaustive-deps
+  const geoView = useMemo(() => applyDecor(applyShapes(geometry, ad), ad), [geometry, ad.plotPts, ad.newPlots, ad.roadPts, ad.newRoads, ad.trees, ad.cars, ad.dash]); // eslint-disable-line react-hooks/exhaustive-deps
   const viewP = useRef(geometry.P); viewP.current = geoView.P;
   const ax = useMemo(() => makeApi(ad, geoView), [ad, geoView]);
   // A plot can disappear (a drawn plot undone / deleted): never point the editors at it.
@@ -406,6 +406,20 @@ function PlotMapApp({ geometry, backToProject = null }) {
     deleteTree: i => { setAdH(a => deleteTree(a, geometry, i)); setShape(s => s && ({ ...s, sel: null })); },
     moveCar: (i, line) => setAdH(a => moveCar(a, geometry, i, line)),
     deleteCar: i => { setAdH(a => deleteCar(a, geometry, i)); setShape(s => s && ({ ...s, sel: null })); },
+    deleteAllCars: () => { setAdH(a => deleteAllCars(a)); setShape(s => s && ({ ...s, sel: null })); },
+    setDash: (i, pts) => setAdH(a => setDash(a, applyShapes(geometry, a), i, pts)),
+    deleteDash: i => { setAdH(a => deleteDash(a, applyShapes(geometry, a), i)); setShape(s => s && ({ ...s, sel: null })); },
+    dashPoint: (x, y) => {
+      const s = shapeRef.current; if (!s) return;
+      const p = [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+      if (!(s.draft || []).length) {
+        if (s.sel?.kind === 'dash') { setShape(x2 => ({ ...x2, sel: null })); return; } // first click off a picked line just un-picks it
+        setShape(x2 => ({ ...x2, draft: [p], sel: null })); return;
+      }
+      const a0 = adRef.current, i = (Array.isArray(a0.dash) ? a0.dash : applyShapes(geometry, a0).G?.dash || []).length;
+      setAdH(a => addDash(a, applyShapes(geometry, a), s.draft[0], p));
+      setShape(x2 => ({ ...x2, draft: [], sel: { kind: 'dash', i } }));
+    },
     resetDecor: what => { setAdH(a => resetDecor(a, what)); setShape(s => s && ({ ...s, sel: null })); },
     selectDecor: sel0 => { setCv(null); setShape(s => s && ({ ...s, sel: sel0 })); },
     carPoint: (x, y) => {
@@ -467,7 +481,7 @@ function PlotMapApp({ geometry, backToProject = null }) {
       if (admin && shape && !typing && shape.mode === 'decor') {
         const d0 = shape.sel;
         if (e.key === 'Escape') { e.preventDefault(); if ((shape.draft || []).length) setShape(s => ({ ...s, draft: [] })); else if (d0) setShape(s => ({ ...s, sel: null })); else setShape(null); return; }
-        if (d0 && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); if (d0.kind === 'tree') shapeActions.deleteTree(d0.i); else shapeActions.deleteCar(d0.i); return; }
+        if (d0 && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); if (d0.kind === 'tree') shapeActions.deleteTree(d0.i); else if (d0.kind === 'dash') shapeActions.deleteDash(d0.i); else shapeActions.deleteCar(d0.i); return; }
         return;
       }
       if (admin && shape && !typing) {
@@ -502,6 +516,7 @@ function PlotMapApp({ geometry, backToProject = null }) {
         setSel(null); setSelD(null); setCv(null);
         if (shape.tool === 'tree') shapeActions.plantTree(x, y);
         else if (shape.tool === 'car') shapeActions.carPoint(x, y);
+        else if (shape.tool === 'dash') shapeActions.dashPoint(x, y);
         else setShape(s => ({ ...s, sel: null }));
         return;
       }

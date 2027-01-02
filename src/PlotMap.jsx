@@ -6,7 +6,7 @@ import { COMPANY, LAYOUT, PROJECT } from './config.js';
 import { NAMES, PM, cents, inr } from './plots.js';
 import CanvasEditor from './CanvasEditor.jsx';
 import ShapeEditor from './ShapeEditor.jsx';
-import { TREE_SYMBOL } from './decorEdits.js';
+import { TREE_SYMBOL, northOf } from './decorEdits.js';
 import { constrainMove, fxId, hasShadow, plotOfText, tStyle, tWrap } from './canvasStyle.js';
 
 // Editable text wrapper: move/rotate lives on the <g>, look lives on the <text>.
@@ -161,6 +161,22 @@ const Tooltip = forwardRef(({ status, vpRef, ax, details = {} }, ref) => {
   );
 });
 
+// North compass. deg = where north points on the map, clockwise from up (90 = north to the right).
+// Letters stay upright; the needle turns.
+function CompassFace({ deg = 0 }) {
+  const at = (d, r) => { const t = (d * Math.PI) / 180; return [50 + r * Math.sin(t), 54 - r * Math.cos(t)]; };
+  const letters = [['N', 0], ['E', 90], ['S', 180], ['W', 270]];
+  return <>
+    <title>{'North compass' + (deg ? ` (north ${({ 90: 'to the right', 180: 'down', 270: 'to the left' })[deg] || deg + '°'})` : '')}</title>
+    {letters.map(([t, d]) => { const [x, y] = at(deg + d, 42.5); return <text key={t} x={x} y={y + 1} className="compass-direction">{t}</text>; })}
+    <circle cx="50" cy="54" r="30" className="compass-ring" />
+    <g transform={`rotate(${deg} 50 54)`}>
+      <path d="M50 26 L60 56 L50 50 L40 56 Z" className="compass-north" />
+      <path d="M50 82 L40 52 L50 58 L60 52 Z" className="compass-south" />
+    </g>
+    <circle cx="50" cy="54" r="3.5" className="compass-center" />
+  </>;
+}
 const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectName, layoutName, status, details = {}, filt, setFilt, sel, selD, setSel, onTap, ax, admin, addMode, adminEnquiries = [], cv = null, setCv, setAd, history, onOpen3D, shape = null, shapeActions, children }, ref) {
   const dimsKey = 'plotmap-dims-hidden:' + (geometry?.key || 'velavan_nagar');
   const [dimsHidden, setDimsHidden] = useState(() => { try { return window.localStorage.getItem(dimsKey) === '1'; } catch { return false; } });
@@ -170,6 +186,7 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
   const { P, G, LB, bounds: layoutBounds, plotAreaLabels = [], roadLabels = [], dimensionLabels = [] } = geometry || { P: V_P, G: V_G, LB: V_LB, bounds: { x: 369, y: 160, width: 2501, height: 3012 } };
   // Project maps get the company logo (top-left) and a north compass (top-right),
   // like Velavan Nagar, in a band added above the layout so they never cover plots.
+  const northDeg = northOf(geometry, ax?.ad);
   const brandBand = geometry?.compact ? Math.round(Math.max(layoutBounds.width, layoutBounds.height) * 0.12) : 0;
   const bounds = useMemo(() => brandBand ? { ...layoutBounds, y: layoutBounds.y - brandBand, height: layoutBounds.height + brandBand } : layoutBounds, [layoutBounds, brandBand]);
   const vpRef = useRef(null), stageRef = useRef(null), ovRef = useRef(null), topRef = useRef(null), tipRef = useRef(null), qRef = useRef(null);
@@ -375,27 +392,11 @@ const PlotMap = forwardRef(function PlotMap({ backToProject, geometry, projectNa
           {brandBand > 0 && <g className="map-brand" pointerEvents="none">
             <image href="/mary-ann-plotmap-logo.png" x={layoutBounds.x + brandBand * 0.05} y={bounds.y + brandBand * 0.04} width={brandBand * 0.92} height={brandBand * 0.92} preserveAspectRatio="xMidYMid meet" opacity="0.92"><title>Mary Ann Elite Properties</title></image>
             <g className="map-compass" transform={`translate(${layoutBounds.x + layoutBounds.width - brandBand * 0.95} ${bounds.y + brandBand * 0.02}) scale(${brandBand * 0.0092})`} aria-label="North compass">
-              <title>North compass</title>
-              <text x="50" y="11" className="compass-direction">N</text>
-              <text x="91" y="55" className="compass-direction">E</text>
-              <text x="50" y="98" className="compass-direction">S</text>
-              <text x="9" y="55" className="compass-direction">W</text>
-              <circle cx="50" cy="54" r="30" className="compass-ring" />
-              <path d="M50 26 L60 56 L50 50 L40 56 Z" className="compass-north" />
-              <path d="M50 82 L40 52 L50 58 L60 52 Z" className="compass-south" />
-              <circle cx="50" cy="54" r="3.5" className="compass-center" />
+              <CompassFace deg={northDeg} />
             </g>
           </g>}
           {!geometry?.compact && <g className="map-compass" transform="translate(2590 440) scale(2.4)" aria-label="North compass">
-            <title>North compass</title>
-            <text x="50" y="11" className="compass-direction">N</text>
-            <text x="91" y="55" className="compass-direction">E</text>
-            <text x="50" y="98" className="compass-direction">S</text>
-            <text x="9" y="55" className="compass-direction">W</text>
-            <circle cx="50" cy="54" r="30" className="compass-ring" />
-            <path d="M50 26 L60 56 L50 50 L40 56 Z" className="compass-north" />
-            <path d="M50 82 L40 52 L50 58 L60 52 Z" className="compass-south" />
-            <circle cx="50" cy="54" r="3.5" className="compass-center" />
+            <CompassFace deg={northDeg} />
           </g>}
           {!geometry?.compact && <image href="/mary-ann-plotmap-dtcp.png" x="2650" y="790" width="360" height="271" preserveAspectRatio="xMidYMid meet" opacity="1" pointerEvents="none">
             <title>DTCP approved layout</title>

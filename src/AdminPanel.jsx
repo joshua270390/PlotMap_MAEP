@@ -1,4 +1,4 @@
-import { TREE_TYPES } from './decorEdits.js';
+import { TREE_TYPES, northOf } from './decorEdits.js';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AD0, delDm, revertPlot, setDm, setPlot } from './adminData.js';
@@ -528,6 +528,9 @@ export default function AdminPanel({ panel, setPanel, ax, setAd, sel, selD, setC
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 18 9 5l6 9 5-6" /><circle cx="4" cy="18" r="1.6" /><circle cx="9" cy="5" r="1.6" /><circle cx="15" cy="14" r="1.6" /><circle cx="20" cy="8" r="1.6" /></svg>{shape ? 'Close boundary & road tools' : 'Edit boundaries & roads'}
               </button>}
               {shapeActions && !shape && <button className="tool" type="button" onClick={() => shapeActions.start('decor')}>🌳 Trees &amp; cars (move, plant, delete)</button>}
+              <div className="north-pick"><span>Compass – north points</span>
+                <div className="decor-types">{[[0, '↑ Up'], [90, '→ Right'], [180, '↓ Down'], [270, '← Left']].map(([d, l]) => <button key={d} type="button" className={northOf(ax.geometry, ax.ad) === d ? 'on' : ''} aria-pressed={northOf(ax.geometry, ax.ad) === d} onClick={() => setAd(a => ({ ...a, northDeg: d }))}>{l}</button>)}</div>
+              </div>
               <button className="tool" type="button" aria-pressed={addMode} onClick={() => { clearSel(); setAddMode(!addMode); }}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Add dimension label
               </button>

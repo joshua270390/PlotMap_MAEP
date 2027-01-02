@@ -76,3 +76,11 @@ export function resetDecor(a, what) {
   delete n[what];
   return n;
 }
+
+// Which way north points on a map (degrees clockwise from up). Admin can set it (ad.northDeg);
+// otherwise the project's own geometry.northDeg, else a known default, else up.
+const NORTH_DEFAULT = { custom_project_2a1ad6cd827d4ebb864d009abb8cbd43: 90 }; // Mustakuruchi village: north to the right
+export function northOf(geometry, ad) {
+  const v = ad?.northDeg ?? geometry?.northDeg ?? NORTH_DEFAULT[geometry?.key] ?? 0;
+  return ((Math.round(+v || 0) % 360) + 360) % 360;
+}
